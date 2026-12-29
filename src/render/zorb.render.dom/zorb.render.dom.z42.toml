@@ -1,0 +1,14 @@
+[project]
+name        = "zorb.render.dom"
+version     = "0.1.0"
+kind        = "lib"
+description = "Structured DOM rendering backend (IDomBridge, InMemoryDomBridge, DomRenderBackend) implementing zorb.render."
+license     = "MIT"
+
+[dependencies]
+"zorb.core"   = { path = "../../core/zorb.core" }
+"zorb.ui"     = { path = "../../ui/zorb.ui" }
+"zorb.render" = { path = "../zorb.render" }
+
+[lints]
+"style.fnLinesHard" = "error"

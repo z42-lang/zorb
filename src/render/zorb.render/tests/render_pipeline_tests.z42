@@ -70,37 +70,21 @@ void UiHostReactsToSignalAndPreservesStateAcrossBackendSwitch() {
     Assert.True(backendB.Disposed);
 }
 
-class StubRenderPlatform : Zorb.Render.IRenderPlatform {
-    public string PlatformName => "stub-render";
-    public int StartCount { get; private set; }
-    public int StopCount { get; private set; }
-
-    public void ConfigureRenderers(IRendererRegistry registry) {
-        registry.Register(() => new HeadlessRenderBackend("stub-a", 100));
-        registry.Register(() => new HeadlessRenderBackend("stub-b", 50));
-    }
-
-    public void OnBuild(Zorb.App.IAppBuilder builder) { }
-    public void OnStart(Zorb.App.IApp app) { StartCount = StartCount + 1; }
-    public void OnStop() { StopCount = StopCount + 1; }
-}
-
 [Test]
-void UiAppAttachesOptionalUiFeatureToCoreAppAndSwitchesBackends() {
-    var platform = new StubRenderPlatform();
-    ISignal<int> count = new Signal<int>(0);
-    var builder = Zorb.App.AppBuilder.Create("ui-feature-app");
-    UiApp.UseUi(builder, new TestCounterComponent(count), platform, RenderConfig.ForBackend("stub-a"));
-    Zorb.App.IApp app = builder.Build();
+void RenderConfigFactoriesAndSettingsResolution() {
+    var auto = RenderConfig.Auto();
+    Assert.Equal(RenderMode.Auto, auto.Mode);
+    Assert.Equal(1280.0, auto.ViewportWidth);
 
-    app.Start();
-    Assert.Equal(1, platform.StartCount);
-    var host = UiApp.RequireHost(app);
-    Assert.Equal("stub-a", host.ActiveBackendId);
+    var dom = RenderConfig.FromSettings("dom");
+    Assert.Equal(RenderMode.Dom, dom.Mode);
 
-    UiApp.SwitchRenderer(app, RenderConfig.ForBackend("stub-b"));
-    Assert.Equal("stub-b", host.ActiveBackendId);
+    var gfx = RenderConfig.FromSettings("canvas").WithViewport(800.0, 600.0, 2.0).WithOption("aa", "true");
+    Assert.Equal(RenderMode.Graphics, gfx.Mode);
+    Assert.Equal(800.0, gfx.ViewportWidth);
+    Assert.Equal(2.0, gfx.DevicePixelRatio);
+    Assert.Equal("true", gfx.Options["aa"]);
 
-    app.Stop();
-    Assert.Equal(1, platform.StopCount);
+    var explicitBackend = RenderConfig.FromSettings("dom", "custom-gpu");
+    Assert.Equal("custom-gpu", explicitBackend.PreferredBackend);
 }

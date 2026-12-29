@@ -1,6 +1,6 @@
 namespace Z42Site;
 
-using Zorb.Html;
+using Zorb.Render.Html;
 
 /// HTML5 document shell, stylesheet, and progressive enhancement script for the z42 homepage.
 public static class SiteAssets {

@@ -1,0 +1,33 @@
+using Std.Harness;
+using Zorb.UI;
+using Zorb.Render;
+using Zorb.Render.Canvas;
+
+class CanvasBannerComponent : IComponent {
+    public UiNode Build(IBuildContext ctx) {
+        return Ui.Column(
+            Ui.Heading($"Canvas {ctx.ViewportWidth}x{ctx.ViewportHeight}", 1),
+            Ui.Button("Action")
+        ).WithStyle(new UiStyle().WithPadding(EdgeInsets.All(8.0)).WithGap(4.0));
+    }
+}
+
+[Test]
+void CanvasRenderBackendExecutesLayoutAndSceneDrawCalls() {
+    var bridge = new InMemoryCanvas2DBridge();
+    IRendererRegistry registry = new RendererRegistry();
+    registry.Register(() => CanvasRenderBackend.Create(bridge));
+
+    var cfg = RenderConfig.ForMode(RenderMode.Graphics).WithViewport(640.0, 480.0, 2.0);
+    IUiHost host = UiHost.Create(new CanvasBannerComponent(), registry, cfg);
+    host.Mount();
+
+    Assert.Equal("canvas", host.ActiveBackendId);
+    Assert.Equal(RenderMode.Graphics, host.ActiveRenderMode);
+    Assert.True(bridge.DrawCalls.Count >= 4);
+    Assert.Equal("begin 640x480@2", bridge.DrawCalls[0]);
+    Assert.Equal("end", bridge.DrawCalls[bridge.DrawCalls.Count - 1]);
+
+    host.Dispose();
+    Assert.Equal("dispose", bridge.DrawCalls[bridge.DrawCalls.Count - 1]);
+}

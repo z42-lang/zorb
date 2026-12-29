@@ -1,9 +1,19 @@
 namespace Zorb.App;
 
 using Std.Collections;
-using Zorb.Core;
 
-/// Application lifecycle state shared across Web, Desktop, Mobile, and Server.
+/// Application-level metadata shared across Server, Web, Desktop, Mobile, and Worker apps.
+public sealed class AppConfig {
+    public string AppName { get; set; }
+    public string Environment { get; set; }
+
+    public AppConfig(string appName, string environment = "development") {
+        AppName = appName;
+        Environment = environment;
+    }
+}
+
+/// Application lifecycle state shared across Server, Web, Native, and Worker apps.
 public enum AppState {
     Created,
     Running,

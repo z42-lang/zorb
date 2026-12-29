@@ -1,0 +1,219 @@
+namespace Zorb.App.Web;
+
+using Std.Collections;
+using Zorb.UI;
+using Zorb.Render;
+using Zorb.Render.Dom;
+using Zorb.Render.Canvas;
+using Zorb.Render.Html;
+
+/// Internal IAppFeature mounting and disposing IUiHost in lockstep with IApp lifecycle.
+internal sealed class WebUiHostFeature : IAppFeature {
+    public string FeatureId => "zorb.ui.host";
+    public IUiHost Host { get; }
+
+    public WebUiHostFeature(IUiHost host) {
+        Host = host;
+    }
+
+    public void OnStart(IApp app) => Host.Mount();
+    public void OnStop(IApp app) => Host.Dispose();
+}
+
+/// Platform adapter for interactive Web & Static Site apps.
+public sealed class WebPlatformAdapter : IPlatformAdapter {
+    public string PlatformName { get; }
+
+    public WebPlatformAdapter(string platformName = "web") {
+        PlatformName = platformName;
+    }
+
+    public void OnBuild(IAppBuilder builder) { }
+    public void OnStart(IApp app) { }
+    public void OnStop() { }
+}
+
+/// First-class Web application implementing IApp with runtime DOM / Canvas2D / HTML switching.
+public sealed class WebApp : IApp {
+    readonly IApp _inner;
+    public IUiHost Host { get; }
+
+    public static string DomBackendId => "dom";
+    public static string CanvasBackendId => "canvas";
+    public static string HtmlBackendId => "html";
+
+    public AppConfig Config => _inner.Config;
+    public IConfiguration Configuration => _inner.Configuration;
+    public IServiceResolver Services => _inner.Services;
+    public AppState State => _inner.State;
+    public string PlatformName => _inner.PlatformName;
+
+    internal WebApp(IApp inner, IUiHost host) {
+        _inner = inner;
+        Host = host;
+    }
+
+    public static WebAppBuilder CreateBuilder(string name) => new WebAppBuilder(name);
+
+    public void Start() => _inner.Start();
+    public void Stop() => _inner.Stop();
+    public IAppFeature? FindFeature(string featureId) => _inner.FindFeature(featureId);
+    public List<string> ListFeatureIds() => _inner.ListFeatureIds();
+
+    /// Hot-swaps the active render backend at runtime while preserving Signal state.
+    public void SwitchRenderer(RenderConfig newConfig) => Host.SwitchBackend(newConfig);
+
+    /// Renders the mounted UI tree into a full HTML5 document.
+    public string RenderHtml(IHtmlDocument document, IHtmlRenderer? renderer = null) =>
+        document.RenderHost(Host, renderer);
+
+    /// Exports the mounted UI tree and static assets to a directory.
+    public StaticSiteBuildResult ExportStaticSite(
+        string outputDir,
+        IHtmlDocument document,
+        List<StaticAsset>? assets = null,
+        IStaticSiteExporter? exporter = null) {
+        IStaticSiteExporter eff = exporter != null ? exporter : new StaticSiteExporter();
+        return eff.ExportHost(outputDir, Host, document, assets);
+    }
+}
+
+/// Fluent builder for assembling a WebApp (DOM + Canvas2D + HTML SSR/SSG).
+public sealed class WebAppBuilder {
+    readonly IAppBuilder _inner;
+    IComponent? _root;
+    RenderConfig? _renderConfig;
+    IDomBridge? _domBridge;
+    ICanvas2DBridge? _canvasBridge;
+    ILayoutEngine? _layoutEngine;
+    ISceneBuilder? _sceneBuilder;
+    IUiDiffer? _differ;
+    bool _includeHydrationPaths;
+    string _platformName;
+
+    public AppConfig Config => _inner.Config;
+    public IConfiguration Configuration => _inner.Configuration;
+    public IServiceRegistry Services => _inner.Services;
+
+    internal WebAppBuilder(string name, string platformName = "web") {
+        _inner = AppBuilder.Create(name);
+        _root = null;
+        _renderConfig = null;
+        _domBridge = null;
+        _canvasBridge = null;
+        _layoutEngine = null;
+        _sceneBuilder = null;
+        _differ = null;
+        _includeHydrationPaths = true;
+        _platformName = platformName;
+    }
+
+    public WebAppBuilder UseConfiguration(IConfiguration configuration) {
+        _inner.UseConfiguration(configuration);
+        return this;
+    }
+
+    public WebAppBuilder UseRoot(IComponent rootComponent) {
+        _root = rootComponent;
+        return this;
+    }
+
+    public WebAppBuilder UseRenderConfig(RenderConfig config) {
+        _renderConfig = config;
+        return this;
+    }
+
+    public WebAppBuilder UseDomBridge(IDomBridge bridge) {
+        _domBridge = bridge;
+        return this;
+    }
+
+    public WebAppBuilder UseCanvasBridge(ICanvas2DBridge bridge) {
+        _canvasBridge = bridge;
+        return this;
+    }
+
+    public WebAppBuilder UseLayoutEngine(ILayoutEngine layoutEngine) {
+        _layoutEngine = layoutEngine;
+        return this;
+    }
+
+    public WebAppBuilder UseSceneBuilder(ISceneBuilder sceneBuilder) {
+        _sceneBuilder = sceneBuilder;
+        return this;
+    }
+
+    public WebAppBuilder UseDiffer(IUiDiffer differ) {
+        _differ = differ;
+        return this;
+    }
+
+    public WebAppBuilder WithHydrationPaths(bool includePaths) {
+        _includeHydrationPaths = includePaths;
+        return this;
+    }
+
+    public WebAppBuilder UseFeature(IAppFeature feature) {
+        _inner.UseFeature(feature);
+        return this;
+    }
+
+    public WebApp Build() {
+        var root = _root;
+        if (root == null) {
+            throw new Exception("WebAppBuilder requires a root component via UseRoot(...).");
+        }
+        var registry = BuildRegistry();
+        var effectiveConfig = ResolveRenderConfig();
+        IUiHost host = UiHost.Create(root, registry, effectiveConfig, _differ);
+        _inner.UsePlatform(new WebPlatformAdapter(_platformName));
+        _inner.UseFeature(new WebUiHostFeature(host));
+        return new WebApp(_inner.Build(), host);
+    }
+
+    IRendererRegistry BuildRegistry() {
+        var domBridge = _domBridge;
+        var canvasBridge = _canvasBridge;
+        var layoutEngine = _layoutEngine;
+        var sceneBuilder = _sceneBuilder;
+        bool includePaths = _includeHydrationPaths;
+
+        IRendererRegistry registry = new RendererRegistry();
+        registry.Register(() => new DomRenderBackend(domBridge, WebApp.DomBackendId, 100));
+        registry.Register(() => CanvasRenderBackend.Create(
+            canvasBridge, WebApp.CanvasBackendId, 80, layoutEngine, sceneBuilder));
+        registry.Register(() => new HtmlRenderBackend(WebApp.HtmlBackendId, 40, includePaths));
+        return registry;
+    }
+
+    RenderConfig ResolveRenderConfig() {
+        var explicitCfg = _renderConfig;
+        if (explicitCfg != null) {
+            return explicitCfg;
+        }
+        return RenderConfig.FromSettings(
+            _inner.Configuration.Get("render.mode"),
+            _inner.Configuration.Get("render.backend"));
+    }
+}
+
+/// Ergonomic bootstrapper for static websites (SSG) built with zorb.
+public static class SiteApp {
+    public static WebAppBuilder CreateBuilder(string name) =>
+        new WebAppBuilder(name, "site")
+            .WithHydrationPaths(false)
+            .UseRenderConfig(RenderConfig.ForMode(RenderMode.Ssr));
+
+    public static StaticSiteBuildResult Export(
+        string name,
+        IComponent root,
+        string outputDir,
+        IHtmlDocument document,
+        List<StaticAsset>? assets = null) {
+        var app = CreateBuilder(name).UseRoot(root).Build();
+        app.Start();
+        var result = app.ExportStaticSite(outputDir, document, assets);
+        app.Stop();
+        return result;
+    }
+}

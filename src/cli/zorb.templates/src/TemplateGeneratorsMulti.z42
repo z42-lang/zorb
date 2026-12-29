@@ -7,7 +7,7 @@ public sealed class DesktopTemplate : ITemplateProvider {
         "desktop",
         "Desktop App",
         "wpf / winui / maui (desktop)",
-        "Cross-platform Desktop application (macOS, Windows, Linux)");
+        "Cross-platform native Desktop application (macOS, Windows, Linux)");
 
     public List<ScaffoldFile> Generate(ScaffoldOptions opt) {
         string pkg = TemplateHelpers.SafePackageName(opt.Name);
@@ -17,23 +17,22 @@ public sealed class DesktopTemplate : ITemplateProvider {
 
         files.Add(new ScaffoldFile("z42.toml",
             $"[project]\nname = \"{pkg}\"\nversion = \"0.1.0\"\nkind = \"exe\"\n\n[dependencies]\n"
-            + $"\"zorb.core\"    = {{ path = \"{r}/src/core/zorb.core\" }}\n"
-            + $"\"zorb.app\"     = {{ path = \"{r}/src/app/zorb.app\" }}\n"
-            + $"\"zorb.ui\"      = {{ path = \"{r}/src/ui/zorb.ui\" }}\n"
-            + $"\"zorb.render\"  = {{ path = \"{r}/src/render/zorb.render\" }}\n"
-            + $"\"zorb.desktop\" = {{ path = \"{r}/src/platforms/desktop/zorb.desktop\" }}\n"));
+            + $"\"zorb.core\"       = {{ path = \"{r}/src/core/zorb.core\" }}\n"
+            + $"\"zorb.app\"        = {{ path = \"{r}/src/app/zorb.app\" }}\n"
+            + $"\"zorb.ui\"         = {{ path = \"{r}/src/ui/zorb.ui\" }}\n"
+            + $"\"zorb.render\"     = {{ path = \"{r}/src/render/zorb.render\" }}\n"
+            + $"\"zorb.app.native\" = {{ path = \"{r}/src/app/zorb.app.native\" }}\n"));
 
         files.Add(new ScaffoldFile("zorb.toml",
             $"[app]\nname = \"{pkg}\"\ntemplate = \"desktop\"\n\n[render.desktop]\nmode = \"auto\"\n"));
 
         files.Add(new ScaffoldFile("src/Main.z42",
-            $"namespace {ns};\n\nusing Std.IO;\nusing Zorb.Core;\nusing Zorb.UI;\nusing Zorb.App;\nusing Zorb.Render;\nusing Zorb.Desktop;\n\n"
+            $"namespace {ns};\n\nusing Std.IO;\nusing Zorb.UI;\nusing Zorb.App.Native;\n\n"
             + $"sealed class MainWindow : IComponent {{ public UiNode Build(IBuildContext ctx) => Ui.Heading(\"{opt.Name}\", 1); }}\n\n"
             + "void Main() {\n"
-            + $"    var builder = AppBuilder.Create(\"{pkg}\");\n"
-            + "    UiApp.UseUi(builder, new MainWindow(), DesktopHost.CreatePlatform(), RenderConfig.Auto());\n"
-            + "    IApp app = builder.Build();\n    app.Start();\n"
-            + "    Console.WriteLine($\"Desktop app active on {UiApp.RequireHost(app).ActiveBackendId}\");\n"
+            + $"    var app = DesktopApp.CreateBuilder(\"{pkg}\").UseRoot(new MainWindow()).Build();\n"
+            + "    app.Start();\n"
+            + "    Console.WriteLine($\"Desktop app active on {app.Host.ActiveBackendId}\");\n"
             + "    app.Stop();\n}\n"));
         return files;
     }
@@ -44,7 +43,7 @@ public sealed class MobileTemplate : ITemplateProvider {
         "mobile",
         "Mobile App (iOS / Android)",
         "maui (mobile)",
-        "Cross-platform Mobile application targeting iOS and Android");
+        "Cross-platform native Mobile application targeting iOS and Android");
 
     public List<ScaffoldFile> Generate(ScaffoldOptions opt) {
         string pkg = TemplateHelpers.SafePackageName(opt.Name);
@@ -54,24 +53,23 @@ public sealed class MobileTemplate : ITemplateProvider {
 
         files.Add(new ScaffoldFile("z42.toml",
             $"[project]\nname = \"{pkg}\"\nversion = \"0.1.0\"\nkind = \"exe\"\n\n[dependencies]\n"
-            + $"\"zorb.core\"   = {{ path = \"{r}/src/core/zorb.core\" }}\n"
-            + $"\"zorb.app\"    = {{ path = \"{r}/src/app/zorb.app\" }}\n"
-            + $"\"zorb.ui\"     = {{ path = \"{r}/src/ui/zorb.ui\" }}\n"
-            + $"\"zorb.render\" = {{ path = \"{r}/src/render/zorb.render\" }}\n"
-            + $"\"zorb.mobile\" = {{ path = \"{r}/src/platforms/mobile/zorb.mobile\" }}\n\n"
+            + $"\"zorb.core\"       = {{ path = \"{r}/src/core/zorb.core\" }}\n"
+            + $"\"zorb.app\"        = {{ path = \"{r}/src/app/zorb.app\" }}\n"
+            + $"\"zorb.ui\"         = {{ path = \"{r}/src/ui/zorb.ui\" }}\n"
+            + $"\"zorb.render\"     = {{ path = \"{r}/src/render/zorb.render\" }}\n"
+            + $"\"zorb.app.native\" = {{ path = \"{r}/src/app/zorb.app.native\" }}\n\n"
             + $"[platform.ios]\nbundle_id = \"com.example.{pkg}\"\n\n[platform.android]\napp_id = \"com.example.{pkg}\"\n"));
 
         files.Add(new ScaffoldFile("zorb.toml",
             $"[app]\nname = \"{pkg}\"\ntemplate = \"mobile\"\n\n[render.mobile]\nmode = \"auto\"\n"));
 
         files.Add(new ScaffoldFile("src/Main.z42",
-            $"namespace {ns};\n\nusing Std.IO;\nusing Zorb.Core;\nusing Zorb.UI;\nusing Zorb.App;\nusing Zorb.Render;\nusing Zorb.Mobile;\n\n"
+            $"namespace {ns};\n\nusing Std.IO;\nusing Zorb.UI;\nusing Zorb.App.Native;\n\n"
             + $"sealed class MobileRoot : IComponent {{ public UiNode Build(IBuildContext ctx) => Ui.Heading(\"{opt.Name}\", 1); }}\n\n"
             + "void Main() {\n"
-            + $"    var builder = AppBuilder.Create(\"{pkg}\");\n"
-            + "    UiApp.UseUi(builder, new MobileRoot(), MobileHost.CreatePlatform(), RenderConfig.Auto());\n"
-            + "    IApp app = builder.Build();\n    app.Start();\n"
-            + "    Console.WriteLine($\"Mobile app active on {UiApp.RequireHost(app).ActiveBackendId}\");\n"
+            + $"    var app = MobileApp.CreateBuilder(\"{pkg}\").UseRoot(new MobileRoot()).Build();\n"
+            + "    app.Start();\n"
+            + "    Console.WriteLine($\"Mobile app active on {app.Host.ActiveBackendId}\");\n"
             + "    app.Stop();\n}\n"));
         return files;
     }
@@ -92,13 +90,12 @@ public sealed class MultiAppTemplate : ITemplateProvider {
 
         files.Add(new ScaffoldFile("z42.toml",
             $"[project]\nname = \"{pkg}\"\nversion = \"0.1.0\"\nkind = \"exe\"\n\n[dependencies]\n"
-            + $"\"zorb.core\"    = {{ path = \"{r}/src/core/zorb.core\" }}\n"
-            + $"\"zorb.app\"     = {{ path = \"{r}/src/app/zorb.app\" }}\n"
-            + $"\"zorb.ui\"      = {{ path = \"{r}/src/ui/zorb.ui\" }}\n"
-            + $"\"zorb.render\"  = {{ path = \"{r}/src/render/zorb.render\" }}\n"
-            + $"\"zorb.web\"     = {{ path = \"{r}/src/platforms/web/zorb.web\" }}\n"
-            + $"\"zorb.desktop\" = {{ path = \"{r}/src/platforms/desktop/zorb.desktop\" }}\n"
-            + $"\"zorb.mobile\"  = {{ path = \"{r}/src/platforms/mobile/zorb.mobile\" }}\n"));
+            + $"\"zorb.core\"       = {{ path = \"{r}/src/core/zorb.core\" }}\n"
+            + $"\"zorb.app\"        = {{ path = \"{r}/src/app/zorb.app\" }}\n"
+            + $"\"zorb.ui\"         = {{ path = \"{r}/src/ui/zorb.ui\" }}\n"
+            + $"\"zorb.render\"     = {{ path = \"{r}/src/render/zorb.render\" }}\n"
+            + $"\"zorb.app.web\"    = {{ path = \"{r}/src/app/zorb.app.web\" }}\n"
+            + $"\"zorb.app.native\" = {{ path = \"{r}/src/app/zorb.app.native\" }}\n"));
 
         files.Add(new ScaffoldFile("zorb.toml",
             $"[app]\nname = \"{pkg}\"\ntemplate = \"app\"\ntargets = [\"web\", \"desktop\", \"mobile\"]\n\n"
@@ -112,12 +109,11 @@ public sealed class MultiAppTemplate : ITemplateProvider {
             + "}\n"));
 
         files.Add(new ScaffoldFile("src/Main.z42",
-            $"namespace {ns};\n\nusing Std.IO;\nusing Zorb.Core;\nusing Zorb.App;\nusing Zorb.Render;\nusing Zorb.Web;\n\n"
+            $"namespace {ns};\n\nusing Std.IO;\nusing Zorb.App.Web;\n\n"
             + "void Main() {\n"
-            + $"    var builder = AppBuilder.Create(\"{pkg}\");\n"
-            + "    UiApp.UseUi(builder, new SharedRoot(), WebHost.CreatePlatform(), RenderConfig.Auto());\n"
-            + "    IApp app = builder.Build();\n    app.Start();\n"
-            + "    Console.WriteLine($\"Multi-target app running on {app.PlatformName}/{UiApp.RequireHost(app).ActiveBackendId}\");\n"
+            + $"    var app = WebApp.CreateBuilder(\"{pkg}\").UseRoot(new SharedRoot()).Build();\n"
+            + "    app.Start();\n"
+            + "    Console.WriteLine($\"Multi-target app running on {app.PlatformName}/{app.Host.ActiveBackendId}\");\n"
             + "    app.Stop();\n}\n"));
         return files;
     }
@@ -159,31 +155,30 @@ public sealed class FullstackTemplate : ITemplateProvider {
         files.Add(new ScaffoldFile("server/server.z42.toml",
             $"[project]\nname = \"{pkg}.server\"\nversion = \"0.1.0\"\nkind = \"exe\"\n\n[dependencies]\n"
             + $"\"{pkg}.shared\" = {{ path = \"../shared\" }}\n"
-            + $"\"zorb.core\"   = {{ path = \"{rUp}/src/core/zorb.core\" }}\n"
-            + $"\"zorb.app\"    = {{ path = \"{rUp}/src/app/zorb.app\" }}\n"
-            + $"\"zorb.rpc\"    = {{ path = \"{rUp}/src/core/zorb.rpc\" }}\n"
-            + $"\"zorb.server\" = {{ path = \"{rUp}/src/platforms/server/zorb.server\" }}\n"));
+            + $"\"zorb.core\"       = {{ path = \"{rUp}/src/core/zorb.core\" }}\n"
+            + $"\"zorb.rpc\"        = {{ path = \"{rUp}/src/core/zorb.rpc\" }}\n"
+            + $"\"zorb.app\"        = {{ path = \"{rUp}/src/app/zorb.app\" }}\n"
+            + $"\"zorb.app.server\" = {{ path = \"{rUp}/src/app/zorb.app.server\" }}\n"));
 
         files.Add(new ScaffoldFile("server/src/Main.z42",
-            $"namespace {ns}.Server;\n\nusing Std.IO;\nusing Zorb.App;\nusing Zorb.Server;\n\n"
-            + $"void Main() {{\n    IApp app = ServerHost.CreateApp(\"{pkg}.server\");\n    app.Start();\n"
+            $"namespace {ns}.Server;\n\nusing Std.IO;\nusing Zorb.App;\nusing Zorb.App.Server;\n\n"
+            + $"void Main() {{\n    IApp app = ServerApp.Create(\"{pkg}.server\");\n    app.Start();\n"
             + $"    Console.WriteLine($\"Server {{app.Config.AppName}} started on {{app.PlatformName}}\");\n    app.Stop();\n}}\n"));
 
         files.Add(new ScaffoldFile("client/client.z42.toml",
             $"[project]\nname = \"{pkg}.client\"\nversion = \"0.1.0\"\nkind = \"exe\"\n\n[dependencies]\n"
             + $"\"{pkg}.shared\" = {{ path = \"../shared\" }}\n"
-            + $"\"zorb.core\"   = {{ path = \"{rUp}/src/core/zorb.core\" }}\n"
-            + $"\"zorb.app\"    = {{ path = \"{rUp}/src/app/zorb.app\" }}\n"
-            + $"\"zorb.ui\"     = {{ path = \"{rUp}/src/ui/zorb.ui\" }}\n"
-            + $"\"zorb.render\" = {{ path = \"{rUp}/src/render/zorb.render\" }}\n"
-            + $"\"zorb.web\"    = {{ path = \"{rUp}/src/platforms/web/zorb.web\" }}\n"));
+            + $"\"zorb.core\"    = {{ path = \"{rUp}/src/core/zorb.core\" }}\n"
+            + $"\"zorb.app\"     = {{ path = \"{rUp}/src/app/zorb.app\" }}\n"
+            + $"\"zorb.ui\"      = {{ path = \"{rUp}/src/ui/zorb.ui\" }}\n"
+            + $"\"zorb.render\"  = {{ path = \"{rUp}/src/render/zorb.render\" }}\n"
+            + $"\"zorb.app.web\" = {{ path = \"{rUp}/src/app/zorb.app.web\" }}\n"));
 
         files.Add(new ScaffoldFile("client/src/Main.z42",
-            $"namespace {ns}.Client;\n\nusing Std.IO;\nusing Zorb.Core;\nusing Zorb.UI;\nusing Zorb.App;\nusing Zorb.Render;\nusing Zorb.Web;\n\n"
+            $"namespace {ns}.Client;\n\nusing Std.IO;\nusing Zorb.UI;\nusing Zorb.App.Web;\n\n"
             + $"sealed class ClientView : IComponent {{ public UiNode Build(IBuildContext ctx) => Ui.Heading(\"{opt.Name}\", 1); }}\n\n"
-            + $"void Main() {{\n    var b = AppBuilder.Create(\"{pkg}.client\");\n"
-            + "    UiApp.UseUi(b, new ClientView(), WebHost.CreatePlatform(), RenderConfig.Auto());\n"
-            + "    IApp app = b.Build();\n    app.Start();\n    Console.WriteLine(UiApp.RequireHost(app).ActiveBackendId);\n    app.Stop();\n}\n"));
+            + $"void Main() {{\n    var app = WebApp.CreateBuilder(\"{pkg}.client\").UseRoot(new ClientView()).Build();\n"
+            + "    app.Start();\n    Console.WriteLine(app.Host.ActiveBackendId);\n    app.Stop();\n}\n"));
         return files;
     }
 }

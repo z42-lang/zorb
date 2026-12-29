@@ -26,10 +26,10 @@ void TemplatesEnforceStrictZeroLeakDependencyBoundaries() {
     if (webapi != null) {
         var files = webapi.Generate(new ScaffoldOptions("OrderApi", "out"));
         string toml = files[0].Content;
-        Assert.True(toml.Contains("zorb.server"));
+        Assert.True(toml.Contains("zorb.app.server"));
         Assert.False(toml.Contains("zorb.ui"));
         Assert.False(toml.Contains("zorb.render"));
-        Assert.False(toml.Contains("zorb.html"));
+        Assert.False(toml.Contains("zorb.render.html"));
     }
 
     var site = reg.Find("site");
@@ -37,9 +37,19 @@ void TemplatesEnforceStrictZeroLeakDependencyBoundaries() {
     if (site != null) {
         var files = site.Generate(new ScaffoldOptions("MyDocs", "out"));
         string toml = files[0].Content;
-        Assert.True(toml.Contains("zorb.html"));
-        Assert.False(toml.Contains("zorb.web"));
-        Assert.False(toml.Contains("zorb.server"));
+        Assert.True(toml.Contains("zorb.render.html"));
+        Assert.False(toml.Contains("zorb.app.web"));
+        Assert.False(toml.Contains("zorb.app.server"));
+    }
+
+    var desktop = reg.Find("desktop");
+    Assert.True(desktop != null);
+    if (desktop != null) {
+        var files = desktop.Generate(new ScaffoldOptions("Studio", "out"));
+        string toml = files[0].Content;
+        Assert.True(toml.Contains("zorb.app.native"));
+        Assert.False(toml.Contains("zorb.render.html"));
+        Assert.False(toml.Contains("zorb.app.web"));
     }
 
     var uilib = reg.Find("uilib");
@@ -49,7 +59,7 @@ void TemplatesEnforceStrictZeroLeakDependencyBoundaries() {
         string toml = files[0].Content;
         Assert.True(toml.Contains("zorb.ui"));
         Assert.False(toml.Contains("zorb.render"));
-        Assert.False(toml.Contains("zorb.web"));
+        Assert.False(toml.Contains("zorb.app"));
     }
 }
 

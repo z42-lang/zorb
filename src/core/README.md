@@ -2,19 +2,19 @@
 
 ## 职责
 
-平台无关的框架基础层：提供响应式状态、配置基元与前后端强类型 RPC 契约（零 UI、零 HTML、零平台宿主依赖）。
+最基础的语言级原语与前后端 RPC 契约层（零 UI、零渲染配置、零应用组装、零平台宿主依赖）。
 
 ## 功能索引
 
 | 包 | 命名空间 | 职责 |
 |---|---|---|
-| [zorb.core](zorb.core/zorb.core.z42.toml) | `Zorb.Core` | 响应式状态（`Signal` / `Computed`）、订阅与基础配置原语 |
-| [zorb.rpc](zorb.rpc/zorb.rpc.z42.toml) | `Zorb.Rpc` | 前后端共享的强类型 RPC 服务契约、序列化与传输抽象 |
+| [zorb.core](zorb.core/zorb.core.z42.toml) | `Zorb.Core` | 响应式状态（`Signal<T>` / `Computed<T>`）、`ISubscription`、`ZorbVersion` |
+| [zorb.rpc](zorb.rpc/zorb.rpc.z42.toml) | `Zorb.Rpc` | 前后端共享的强类型 RPC 服务契约（`IRpcService`） |
 
 ## 如何测试验证
 
 ```sh
-z42 build --workspace
+z42 test src/core/zorb.core
 ```
 
 ## 关联文档

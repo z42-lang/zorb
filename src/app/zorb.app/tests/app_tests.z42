@@ -76,7 +76,7 @@ class CounterBox {
 }
 
 [Test]
-void LayeredConfigurationOverridesAndResolvesRenderMode() {
+void LayeredConfigurationOverridesInPriorityOrder() {
     var cfg = new ConfigurationBuilder()
         .AddInMemory("render.mode", "dom")
         .AddInMemory("server.port", "8080")
@@ -86,9 +86,8 @@ void LayeredConfigurationOverridesAndResolvesRenderMode() {
     Assert.Equal("canvas", cfg.GetOrDefault("render.mode", "auto"));
     Assert.Equal("8080", cfg.GetOrDefault("server.port", "0"));
     Assert.True(cfg.GetBool("debug", false));
-
-    var renderCfg = Configuration.ResolveRenderConfig(cfg);
-    Assert.Equal(Zorb.Core.RenderMode.Graphics, renderCfg.Mode);
+    Assert.True(cfg.Contains("server.port"));
+    Assert.False(cfg.Contains("missing.key"));
 }
 
 [Test]

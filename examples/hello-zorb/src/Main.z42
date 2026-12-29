@@ -1,10 +1,11 @@
 using Std.IO;
 using Zorb.Core;
 using Zorb.UI;
-using Zorb.App;
 using Zorb.Render;
-using Zorb.Html;
-using Zorb.Web;
+using Zorb.Render.Dom;
+using Zorb.Render.Canvas;
+using Zorb.Render.Html;
+using Zorb.App.Web;
 
 /// Pure data-driven Counter component: programs only against IBuildContext & ISignal<int>.
 class CounterApp : IComponent {
@@ -32,30 +33,28 @@ void Main() {
     var canvasBridge = new InMemoryCanvas2DBridge();
     var root = new CounterApp();
 
-    // 1. Assemble app through opaque IAppBuilder + UiApp optional feature
-    var builder = AppBuilder.Create("hello-zorb");
-    UiApp.UseUi(
-        builder,
-        root,
-        WebHost.CreatePlatform(domBridge, canvasBridge),
-        RenderConfig.ForMode(RenderMode.Dom));
-    IApp app = builder.Build();
+    // 1. Assemble WebApp with DOM + Canvas2D + HTML backends
+    var app = WebApp.CreateBuilder("hello-zorb")
+        .UseRoot(root)
+        .UseDomBridge(domBridge)
+        .UseCanvasBridge(canvasBridge)
+        .UseRenderConfig(RenderConfig.ForMode(RenderMode.Dom))
+        .Build();
 
     app.Start();
-    var host = UiApp.RequireHost(app);
-    Console.WriteLine($"Platform={app.PlatformName} Backend={host.ActiveBackendId} (DOM ops: {domBridge.Operations.Count})");
+    Console.WriteLine($"Platform={app.PlatformName} Backend={app.Host.ActiveBackendId} (DOM ops: {domBridge.Operations.Count})");
 
     // 2. Click button at path "0.2" -> mutates ISignal<int> -> incremental DOM text patch
-    host.DispatchEvent("0.2", UiEvent.Click());
+    app.Host.DispatchEvent("0.2", UiEvent.Click());
     Console.WriteLine($"After click -> Count={root.Count.Value} (DOM ops: {domBridge.Operations.Count})");
 
-    // 3. Dynamically switch to Web Graphics (Canvas2D) mode at runtime without losing state
-    UiApp.SwitchRenderer(app, RenderConfig.ForMode(RenderMode.Graphics).WithViewport(800.0, 600.0, 2.0));
-    Console.WriteLine($"Switched backend: {host.ActiveBackendId} (Count={root.Count.Value}, Draw calls: {canvasBridge.DrawCalls.Count})");
+    // 3. Dynamically switch to Canvas2D mode at runtime without losing state
+    app.SwitchRenderer(RenderConfig.ForMode(RenderMode.Graphics).WithViewport(800.0, 600.0, 2.0));
+    Console.WriteLine($"Switched backend: {app.Host.ActiveBackendId} (Count={root.Count.Value}, Draw calls: {canvasBridge.DrawCalls.Count})");
 
-    // 4. Emit full HTML5 page via Zorb.Html.HtmlDocument
+    // 4. Emit full HTML5 page via Zorb.Render.Html.HtmlDocument
     var doc = new HtmlDocument("hello-zorb", "zorb starter app");
-    Console.WriteLine($"SSR HTML length: {doc.RenderApp(app).Length} bytes");
+    Console.WriteLine($"SSR HTML length: {app.RenderHtml(doc).Length} bytes");
 
     app.Stop();
 }

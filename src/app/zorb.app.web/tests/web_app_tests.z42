@@ -1,0 +1,99 @@
+using Std.Collections;
+using Std.Harness;
+using Zorb.Core;
+using Zorb.App;
+using Zorb.UI;
+using Zorb.Render;
+using Zorb.Render.Dom;
+using Zorb.Render.Canvas;
+using Zorb.Render.Html;
+using Zorb.App.Web;
+
+class WebCounterComponent : IComponent {
+    readonly ISignal<int> _clicks;
+
+    public WebCounterComponent(ISignal<int> clicks) {
+        _clicks = clicks;
+    }
+
+    public UiNode Build(IBuildContext ctx) {
+        var sig = _clicks;
+        int n = ctx.Watch(sig);
+        return Ui.Column(
+            Ui.Heading($"Mode:{ctx.ActiveBackendId}", 1),
+            Ui.Text($"Clicks:{n}"),
+            Ui.Button("Click", () => sig.Set(sig.Value + 1))
+        ).WithStyle(new UiStyle().WithPadding(EdgeInsets.All(12.0)).WithGap(6.0));
+    }
+}
+
+[Test]
+void WebAppDynamicallySwitchesBetweenDomCanvasAndHtmlBackends() {
+    var domBridge = new InMemoryDomBridge();
+    var canvasBridge = new InMemoryCanvas2DBridge();
+    ISignal<int> clicks = new Signal<int>(0);
+
+    var app = WebApp.CreateBuilder("web-demo")
+        .UseRoot(new WebCounterComponent(clicks))
+        .UseDomBridge(domBridge)
+        .UseCanvasBridge(canvasBridge)
+        .UseRenderConfig(RenderConfig.ForMode(RenderMode.Dom))
+        .Build();
+
+    app.Start();
+    Assert.Equal("web", app.PlatformName);
+    Assert.Equal(WebApp.DomBackendId, app.Host.ActiveBackendId);
+    Assert.Equal(RenderMode.Dom, app.Host.ActiveRenderMode);
+    Assert.Equal(4, domBridge.Operations.Count);
+    Assert.Equal(0, canvasBridge.DrawCalls.Count);
+
+    Assert.True(app.Host.DispatchEvent("0.2", UiEvent.Click()));
+    Assert.Equal(1, clicks.Value);
+    Assert.Equal(5, domBridge.Operations.Count);
+    Assert.Equal("text 0.1 \"Clicks:1\"", domBridge.Operations[4]);
+
+    app.SwitchRenderer(RenderConfig.ForMode(RenderMode.Graphics).WithViewport(800.0, 600.0, 2.0));
+    Assert.Equal(WebApp.CanvasBackendId, app.Host.ActiveBackendId);
+    Assert.Equal(RenderMode.Graphics, app.Host.ActiveRenderMode);
+    Assert.Equal(1, clicks.Value);
+    Assert.True(canvasBridge.DrawCalls.Count > 0);
+    Assert.Equal("begin 800x600@2", canvasBridge.DrawCalls[0]);
+
+    int beforeCalls = canvasBridge.DrawCalls.Count;
+    Assert.True(app.Host.DispatchEvent("0.2", UiEvent.Click()));
+    Assert.Equal(2, clicks.Value);
+    Assert.True(canvasBridge.DrawCalls.Count > beforeCalls);
+
+    app.SwitchRenderer(RenderConfig.ForMode(RenderMode.Ssr));
+    Assert.Equal(WebApp.HtmlBackendId, app.Host.ActiveBackendId);
+    string html = app.RenderHtml(new HtmlDocument("Demo"));
+    Assert.True(html.Contains("Clicks:2"));
+
+    app.Stop();
+}
+
+[Test]
+void WebAppResolvesRenderModeFromConfigurationAndSiteAppExportsCleanSsg() {
+    var canvasBridge = new InMemoryCanvas2DBridge();
+    var cfg = new ConfigurationBuilder()
+        .AddInMemory("render.mode", "canvas")
+        .Build();
+
+    var app = WebApp.CreateBuilder("cfg-web")
+        .UseConfiguration(cfg)
+        .UseRoot(new WebCounterComponent(new Signal<int>(7)))
+        .UseCanvasBridge(canvasBridge)
+        .Build();
+    app.Start();
+    Assert.Equal(WebApp.CanvasBackendId, app.Host.ActiveBackendId);
+    app.Stop();
+
+    var doc = new HtmlDocument("Site Demo", "SSG test")
+        .WithoutRootWrapper()
+        .WithoutHydrationPaths();
+    var assets = new List<StaticAsset>();
+    assets.Add(new StaticAsset(".nojekyll", ""));
+    var res = SiteApp.Export("site-demo", new WebCounterComponent(new Signal<int>(3)), "artifacts/test-site-app", doc, assets);
+    Assert.Equal(2, res.WrittenFiles.Count);
+    Assert.True(res.TotalBytes > 100);
+}

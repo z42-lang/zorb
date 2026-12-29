@@ -1,0 +1,128 @@
+namespace Zorb.App.Server;
+
+using Std.Collections;
+
+/// Server platform adapter implementing IPlatformAdapter with zero UI or Render dependency.
+public sealed class ServerPlatformAdapter : IPlatformAdapter {
+    readonly IHttpServerBridge _bridge;
+    readonly string _listenAddress;
+    readonly Func<ServerRequest, IApp, ServerResponse>? _requestHandler;
+
+    public string PlatformName => "server";
+    public IHttpServerBridge Bridge => _bridge;
+    public string ListenAddress => _listenAddress;
+
+    public ServerPlatformAdapter(
+        IHttpServerBridge? bridge = null,
+        string listenAddress = "127.0.0.1:8080",
+        Func<ServerRequest, IApp, ServerResponse>? requestHandler = null) {
+        _bridge = bridge != null ? bridge : new InMemoryHttpServerBridge();
+        _listenAddress = listenAddress;
+        _requestHandler = requestHandler;
+    }
+
+    public void OnBuild(IAppBuilder builder) { }
+
+    public void OnStart(IApp app) {
+        var handler = _requestHandler;
+        var currentApp = app;
+        _bridge.Start(_listenAddress, req => {
+            if (handler != null) {
+                return handler(req, currentApp);
+            }
+            return ServerResponse.OkText($"zorb server [{currentApp.Config.AppName}] {req.Method} {req.Path}");
+        });
+    }
+
+    public void OnStop() {
+        _bridge.Stop();
+    }
+}
+
+/// First-class server application implementing IApp with zero UI/Render/HTML dependency.
+public sealed class ServerApp : IApp {
+    readonly IApp _inner;
+    public IHttpServerBridge Bridge { get; }
+    public string ListenAddress { get; }
+
+    public AppConfig Config => _inner.Config;
+    public IConfiguration Configuration => _inner.Configuration;
+    public IServiceResolver Services => _inner.Services;
+    public AppState State => _inner.State;
+    public string PlatformName => _inner.PlatformName;
+
+    internal ServerApp(IApp inner, IHttpServerBridge bridge, string listenAddress) {
+        _inner = inner;
+        Bridge = bridge;
+        ListenAddress = listenAddress;
+    }
+
+    public static ServerAppBuilder CreateBuilder(string name) => new ServerAppBuilder(name);
+
+    public static ServerApp Create(
+        string name,
+        IHttpServerBridge? bridge = null,
+        string listenAddress = "127.0.0.1:8080",
+        Func<ServerRequest, IApp, ServerResponse>? requestHandler = null) {
+        var b = CreateBuilder(name).UseListenAddress(listenAddress);
+        if (bridge != null) b.UseBridge(bridge);
+        if (requestHandler != null) b.UseHandler(requestHandler);
+        return b.Build();
+    }
+
+    public void Start() => _inner.Start();
+    public void Stop() => _inner.Stop();
+    public IAppFeature? FindFeature(string featureId) => _inner.FindFeature(featureId);
+    public List<string> ListFeatureIds() => _inner.ListFeatureIds();
+}
+
+/// Fluent builder for assembling a ServerApp.
+public sealed class ServerAppBuilder {
+    readonly IAppBuilder _inner;
+    IHttpServerBridge? _bridge;
+    string _listenAddress;
+    Func<ServerRequest, IApp, ServerResponse>? _handler;
+
+    public AppConfig Config => _inner.Config;
+    public IConfiguration Configuration => _inner.Configuration;
+    public IServiceRegistry Services => _inner.Services;
+
+    internal ServerAppBuilder(string name) {
+        _inner = AppBuilder.Create(name);
+        _bridge = null;
+        _listenAddress = "127.0.0.1:8080";
+        _handler = null;
+    }
+
+    public ServerAppBuilder UseConfiguration(IConfiguration configuration) {
+        _inner.UseConfiguration(configuration);
+        return this;
+    }
+
+    public ServerAppBuilder UseBridge(IHttpServerBridge bridge) {
+        _bridge = bridge;
+        return this;
+    }
+
+    public ServerAppBuilder UseListenAddress(string address) {
+        _listenAddress = address;
+        return this;
+    }
+
+    public ServerAppBuilder UseHandler(Func<ServerRequest, IApp, ServerResponse> handler) {
+        _handler = handler;
+        return this;
+    }
+
+    public ServerAppBuilder UseFeature(IAppFeature feature) {
+        _inner.UseFeature(feature);
+        return this;
+    }
+
+    public ServerApp Build() {
+        var bridge = _bridge != null ? _bridge : new InMemoryHttpServerBridge();
+        string effectiveAddr = _inner.Configuration.GetOrDefault("server.address", _listenAddress);
+        _inner.UsePlatform(new ServerPlatformAdapter(bridge, effectiveAddr, _handler));
+        return new ServerApp(_inner.Build(), bridge, effectiveAddr);
+    }
+}

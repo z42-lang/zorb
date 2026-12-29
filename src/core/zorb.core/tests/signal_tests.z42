@@ -53,19 +53,3 @@ void ComputedTracksUpstreamSignals() {
     a.Set(100);
     Assert.Equal(30, sum.Value);
 }
-
-[Test]
-void RenderConfigFactoriesSetExpectedDefaults() {
-    var autoCfg = RenderConfig.Auto();
-    Assert.Equal(RenderMode.Auto, autoCfg.Mode);
-    Assert.Null(autoCfg.PreferredBackend);
-
-    var gfxCfg = RenderConfig.ForMode(RenderMode.Graphics)
-        .WithViewport(1024.0, 768.0, 2.0)
-        .WithOption("vsync", "true");
-    Assert.Equal(RenderMode.Graphics, gfxCfg.Mode);
-    Assert.Equal(1024.0, gfxCfg.ViewportWidth);
-    Assert.Equal(768.0, gfxCfg.ViewportHeight);
-    Assert.Equal(2.0, gfxCfg.DevicePixelRatio);
-    Assert.Equal("true", gfxCfg.Options["vsync"]);
-}

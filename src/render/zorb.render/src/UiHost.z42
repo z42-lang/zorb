@@ -23,11 +23,13 @@ internal sealed class HostBuildContext : IBuildContext {
     readonly Action _onInvalidate;
     readonly SubscriptionBag _subscriptions = new SubscriptionBag();
 
-    public RenderConfig RenderConfig { get; }
+    public double ViewportWidth { get; }
+    public double ViewportHeight { get; }
     public string ActiveBackendId { get; }
 
     public HostBuildContext(RenderConfig renderConfig, string activeBackendId, Action onInvalidate) {
-        RenderConfig = renderConfig;
+        ViewportWidth = renderConfig.ViewportWidth;
+        ViewportHeight = renderConfig.ViewportHeight;
         ActiveBackendId = activeBackendId;
         _onInvalidate = onInvalidate;
     }

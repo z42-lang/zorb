@@ -1,0 +1,203 @@
+namespace Zorb.App.Native;
+
+using Std.Collections;
+using Zorb.UI;
+using Zorb.Render;
+
+/// Native OS windowing contract implemented under src/platforms/desktop/ (Rust/C ABI).
+public interface INativeWindowBridge {
+    void SetTitle(string title);
+    void Resize(double width, double height);
+    void Close();
+}
+
+/// Native mobile lifecycle contract implemented under src/platforms/mobile/ (Swift/Kotlin).
+public interface INativeLifecycleBridge {
+    void OnResume();
+    void OnPause();
+}
+
+/// Native GPU graphics surface contract (e.g. Skia / WGPU / Metal / Vulkan).
+public interface INativeGraphicsBridge : IGraphicsContext {
+}
+
+/// Internal IAppFeature binding IUiHost lifecycle to IApp.
+internal sealed class NativeUiHostFeature : IAppFeature {
+    public string FeatureId => "zorb.ui.host";
+    public IUiHost Host { get; }
+
+    public NativeUiHostFeature(IUiHost host) {
+        Host = host;
+    }
+
+    public void OnStart(IApp app) => Host.Mount();
+    public void OnStop(IApp app) => Host.Dispose();
+}
+
+/// Platform adapter for native Desktop / Mobile targets (zero Web / HTML dependency).
+public sealed class NativePlatformAdapter : IPlatformAdapter {
+    readonly INativeWindowBridge? _windowBridge;
+    readonly INativeLifecycleBridge? _lifecycleBridge;
+
+    public string PlatformName { get; }
+
+    public NativePlatformAdapter(
+        string platformName,
+        INativeWindowBridge? windowBridge = null,
+        INativeLifecycleBridge? lifecycleBridge = null) {
+        PlatformName = platformName;
+        _windowBridge = windowBridge;
+        _lifecycleBridge = lifecycleBridge;
+    }
+
+    public void OnBuild(IAppBuilder builder) { }
+
+    public void OnStart(IApp app) {
+        var win = _windowBridge;
+        if (win != null) {
+            win.SetTitle(app.Config.AppName);
+        }
+        var life = _lifecycleBridge;
+        if (life != null) {
+            life.OnResume();
+        }
+    }
+
+    public void OnStop() {
+        var life = _lifecycleBridge;
+        if (life != null) {
+            life.OnPause();
+        }
+        var win = _windowBridge;
+        if (win != null) {
+            win.Close();
+        }
+    }
+}
+
+/// First-class Native OS application (Desktop / Mobile) implementing IApp.
+public sealed class NativeApp : IApp {
+    readonly IApp _inner;
+    public IUiHost Host { get; }
+
+    public AppConfig Config => _inner.Config;
+    public IConfiguration Configuration => _inner.Configuration;
+    public IServiceResolver Services => _inner.Services;
+    public AppState State => _inner.State;
+    public string PlatformName => _inner.PlatformName;
+
+    internal NativeApp(IApp inner, IUiHost host) {
+        _inner = inner;
+        Host = host;
+    }
+
+    public void Start() => _inner.Start();
+    public void Stop() => _inner.Stop();
+    public IAppFeature? FindFeature(string featureId) => _inner.FindFeature(featureId);
+    public List<string> ListFeatureIds() => _inner.ListFeatureIds();
+    public void SwitchRenderer(RenderConfig newConfig) => Host.SwitchBackend(newConfig);
+}
+
+/// Fluent builder shared by DesktopApp and MobileApp.
+public sealed class NativeAppBuilder {
+    readonly IAppBuilder _inner;
+    readonly string _platformName;
+    IComponent? _root;
+    RenderConfig? _renderConfig;
+    INativeGraphicsBridge? _graphicsBridge;
+    INativeWindowBridge? _windowBridge;
+    INativeLifecycleBridge? _lifecycleBridge;
+    IUiDiffer? _differ;
+
+    public AppConfig Config => _inner.Config;
+    public IConfiguration Configuration => _inner.Configuration;
+    public IServiceRegistry Services => _inner.Services;
+
+    internal NativeAppBuilder(string name, string platformName) {
+        _inner = AppBuilder.Create(name);
+        _platformName = platformName;
+        _root = null;
+        _renderConfig = null;
+        _graphicsBridge = null;
+        _windowBridge = null;
+        _lifecycleBridge = null;
+        _differ = null;
+    }
+
+    public NativeAppBuilder UseConfiguration(IConfiguration configuration) {
+        _inner.UseConfiguration(configuration);
+        return this;
+    }
+
+    public NativeAppBuilder UseRoot(IComponent rootComponent) {
+        _root = rootComponent;
+        return this;
+    }
+
+    public NativeAppBuilder UseRenderConfig(RenderConfig config) {
+        _renderConfig = config;
+        return this;
+    }
+
+    public NativeAppBuilder UseGraphicsBridge(INativeGraphicsBridge graphicsBridge) {
+        _graphicsBridge = graphicsBridge;
+        return this;
+    }
+
+    public NativeAppBuilder UseWindowBridge(INativeWindowBridge windowBridge) {
+        _windowBridge = windowBridge;
+        return this;
+    }
+
+    public NativeAppBuilder UseLifecycleBridge(INativeLifecycleBridge lifecycleBridge) {
+        _lifecycleBridge = lifecycleBridge;
+        return this;
+    }
+
+    public NativeAppBuilder UseDiffer(IUiDiffer differ) {
+        _differ = differ;
+        return this;
+    }
+
+    public NativeAppBuilder UseFeature(IAppFeature feature) {
+        _inner.UseFeature(feature);
+        return this;
+    }
+
+    public NativeApp Build() {
+        var root = _root;
+        if (root == null) {
+            throw new Exception("NativeAppBuilder requires a root component via UseRoot(...).");
+        }
+        IRendererRegistry registry = new RendererRegistry();
+        var gfx = _graphicsBridge;
+        string platform = _platformName;
+        if (gfx != null) {
+            registry.Register(() => new GraphicsRenderBackend($"{platform}-graphics", gfx, 100));
+        }
+        registry.Register(() => new HeadlessRenderBackend($"{platform}-headless", 10));
+
+        var effectiveConfig = _renderConfig != null
+            ? _renderConfig
+            : RenderConfig.FromSettings(
+                _inner.Configuration.Get("render.mode"),
+                _inner.Configuration.Get("render.backend"));
+
+        IUiHost host = UiHost.Create(root, registry, effectiveConfig, _differ);
+        _inner.UsePlatform(new NativePlatformAdapter(_platformName, _windowBridge, _lifecycleBridge));
+        _inner.UseFeature(new NativeUiHostFeature(host));
+        return new NativeApp(_inner.Build(), host);
+    }
+}
+
+/// Desktop application entry point (macOS, Windows, Linux).
+public static class DesktopApp {
+    public static NativeAppBuilder CreateBuilder(string name) =>
+        new NativeAppBuilder(name, "desktop");
+}
+
+/// Mobile application entry point (iOS, Android).
+public static class MobileApp {
+    public static NativeAppBuilder CreateBuilder(string name) =>
+        new NativeAppBuilder(name, "mobile");
+}

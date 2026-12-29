@@ -1,0 +1,65 @@
+using Std.Harness;
+using Zorb.App;
+using Zorb.App.Server;
+
+class ServerMetricsFeature : IAppFeature {
+    public string FeatureId => "server.metrics";
+    public bool Started { get; private set; }
+    public bool Stopped { get; private set; }
+
+    public void OnStart(IApp app) { Started = true; }
+    public void OnStop(IApp app) { Stopped = true; }
+}
+
+[Test]
+void PureApiServerRunsAsFirstClassIAppWithZeroUiDependencies() {
+    var bridge = new InMemoryHttpServerBridge();
+    IApp app = ServerApp.Create(
+        "zorb-api",
+        bridge,
+        "127.0.0.1:9000",
+        (req, currentApp) => ServerResponse.OkJson($"{{\"app\":\"{currentApp.Config.AppName}\",\"path\":\"{req.Path}\"}}"));
+
+    Assert.Equal("server", app.PlatformName);
+    Assert.Equal(AppState.Created, app.State);
+    Assert.Equal(0, app.ListFeatureIds().Count);
+    Assert.False(bridge.IsListening);
+
+    app.Start();
+    Assert.Equal(AppState.Running, app.State);
+    Assert.True(bridge.IsListening);
+    Assert.Equal("127.0.0.1:9000", bridge.ListenAddress);
+
+    var res = bridge.Simulate(new ServerRequest("GET", "/health"));
+    Assert.Equal(200, res.StatusCode);
+    Assert.True(res.Body.Contains("\"app\":\"zorb-api\""));
+    Assert.True(res.Body.Contains("\"path\":\"/health\""));
+
+    app.Stop();
+    Assert.Equal(AppState.Stopped, app.State);
+    Assert.False(bridge.IsListening);
+}
+
+[Test]
+void ServerAppBuilderComposesFeaturesAndConfiguration() {
+    var bridge = new InMemoryHttpServerBridge();
+    var metrics = new ServerMetricsFeature();
+    var cfg = new ConfigurationBuilder()
+        .AddInMemory("server.address", "0.0.0.0:7070")
+        .Build();
+
+    var app = ServerApp.CreateBuilder("zorb-api-configured")
+        .UseConfiguration(cfg)
+        .UseBridge(bridge)
+        .UseFeature(metrics)
+        .Build();
+
+    app.Start();
+    Assert.True(metrics.Started);
+    Assert.True(bridge.IsListening);
+    Assert.Equal("0.0.0.0:7070", bridge.ListenAddress);
+
+    app.Stop();
+    Assert.True(metrics.Stopped);
+    Assert.False(bridge.IsListening);
+}

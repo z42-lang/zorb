@@ -16,9 +16,9 @@ zorb brings z42's platform-independent `.zpkg` model to full-stack application d
 | Area | What zorb offers |
 |---|---|
 | **Unified full-stack model** | Share data models, validation, and typed RPC contracts between client apps and server endpoints without codegen glue or language switching. |
-| **Cross-platform UI** | Build declarative, reactive interfaces once in `zorb.ui` and render them through target adapters for Web, Desktop, and Mobile. |
-| **Built-in server runtime** | Author HTTP/WebSocket APIs, middleware, and server-side rendering in `zorb.server` alongside your client code. |
-| **One CLI & workspace** | Scaffold, run, hot-reload, test, and package multi-target applications with `zorb.cli` on top of the z42 SDK (`z42` / `z42b` / `z42c`). |
+| **Data & rendering separation** | Author pure declarative UI once in `zorb.ui`; swap rendering backends (`zorb.render.dom`, `zorb.render.canvas`, `zorb.render.html`, GPU) dynamically at runtime via configuration. |
+| **Strict app-type assembly** | Assemble every application type on the same UI-free `zorb.app` kernel: `zorb.app.server` (zero UI/HTML), `zorb.app.web` (Web & SSG), and `zorb.app.native` (Desktop & Mobile, zero Web/HTML). |
+| **One CLI & .NET-style templates** | Scaffold, build, and test `site`, `web`, `webapi`, `worker`, `desktop`, `mobile`, `app`, `fullstack`, and `uilib` projects via `zorb.cli`. |
 
 ---
 
@@ -30,7 +30,7 @@ Install the [z42 SDK](https://github.com/z42-lang/z42#quick-start), then build t
 z42 build --workspace
 ```
 
-Run the starter examples or scaffold a new app from the built-in .NET-style templates:
+Run the starter examples or scaffold a new app from the built-in templates:
 
 ```sh
 z42 run examples/hello-zorb
@@ -56,17 +56,20 @@ z42 run src/cli/zorb.cli/zorb.cli.z42.toml -- new site -n my-site
 
 ```text
 zorb/
-├── z42.workspace.toml         # Root z42 workspace manifest & 12-package explicit DAG
+├── z42.workspace.toml         # Root z42 workspace manifest & 13-package explicit DAG
 ├── src/
-│   ├── core/                  # Shared primitives & RPC contracts (zorb.core, zorb.rpc)
-│   ├── app/                   # UI-free cross-platform app kernel, config, DI & router (zorb.app)
+│   ├── core/                  # Pure primitives & RPC contracts (zorb.core, zorb.rpc)
 │   ├── ui/                    # Pure declarative UI & vector data models (zorb.ui)
-│   ├── render/                # Pluggable rendering runtime (zorb.render) & HTML medium/SSG (zorb.html)
-│   ├── platforms/             # Per-target implementations & native interop bindings:
-│   │                          #   web/{zorb.web,native}         — DOM, Canvas2D & WASM/JS bridge
-│   │                          #   desktop/{zorb.desktop,native} — Desktop window & Skia/WGPU bridge
-│   │                          #   mobile/{zorb.mobile,native}   — Mobile lifecycle & surface bridge
-│   │                          #   server/{zorb.server,native}   — UI-free Server IApp & HTTP bridge
+│   ├── render/                # Rendering abstraction (zorb.render) & concrete backends:
+│   │                          #   zorb.render.html   — HTML SSR/SSG, HtmlDocument, StaticSiteExporter
+│   │                          #   zorb.render.dom    — Structured DOM incremental patch backend
+│   │                          #   zorb.render.canvas — 2D Canvas graphics backend
+│   ├── app/                   # App kernel & per-type application assembly:
+│   │                          #   zorb.app        — UI-free kernel (IApp, Config, DI, Router, WorkerHost)
+│   │                          #   zorb.app.server — ServerApp & HTTP bridge (zero UI/Render/HTML)
+│   │                          #   zorb.app.web    — WebApp & SiteApp (DOM/Canvas/HTML assembly)
+│   │                          #   zorb.app.native — DesktopApp & MobileApp (zero Web/HTML)
+│   ├── platforms/             # Native host bridge placeholders (web, desktop, mobile, server)
 │   ├── cli/                   # Developer CLI & .NET-style template engine (zorb.cli, zorb.templates)
 │   ├── tests/                 # End-to-end & cross-platform integration tests
 │   └── benches/               # UI, RPC, and server performance benchmarks

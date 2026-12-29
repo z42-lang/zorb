@@ -5,10 +5,13 @@ using Zorb.Core;
 /// Interface passed into IComponent.Build, keeping components decoupled from
 /// render host internals and any concrete rendering backend.
 public interface IBuildContext {
-    /// Active render configuration.
-    RenderConfig RenderConfig { get; }
+    /// Current logical viewport width in device-independent pixels.
+    double ViewportWidth { get; }
 
-    /// Identifier of the active render backend (e.g. "web-dom", "web-canvas", "ssr-html").
+    /// Current logical viewport height in device-independent pixels.
+    double ViewportHeight { get; }
+
+    /// Identifier of the active render backend (e.g. "dom", "canvas", "html").
     string ActiveBackendId { get; }
 
     /// Reads a reactive signal and registers automatic invalidation on changes.

@@ -1,30 +1,10 @@
-# src/platforms/
+# `src/platforms/` — 原生平台宿主桥接层
 
-## 职责
+本目录仅存放各操作系统的**原生宿主桥接实现（Host Bridges）**，当前为空占位，后续按里程碑逐步实现：
 
-按目标平台物理隔离的平台实现与原生接口层。每个平台目录下包含两层：
-- `zorb.<platform>/`：z42 托管实现（实现 `Zorb.App.IPlatformAdapter`、`Zorb.Render.IRenderBackend` 等，并在 `src/Native/` 收口 z42 侧原生互操作接口契约）。
-- `native/`：宿主侧原生接口绑定与桥接实现（Web JS/WASM、Desktop Rust/C ABI、Mobile Swift/Kotlin）。
+- `web/` — 浏览器 JS / WASM 宿主胶水（实现 `IDomBridge`、`ICanvas2DBridge`、事件派发、与 `@z42/wasm` 互操作）
+- `desktop/` — 桌面端原生壳（Rust / C ABI 窗口管理与 Skia/WGPU 表面，实现 `INativeWindowBridge`、`INativeGraphicsBridge`）
+- `mobile/` — 移动端原生壳（iOS Swift / Android Kotlin，实现 `INativeLifecycleBridge`、`INativeGraphicsBridge`）
+- `server/` — 服务端真实网络传输桥接（对接 `z42.net` TCP/HTTP/TLS 监听器，实现 `IHttpServerBridge`）
 
-各平台之间严禁互相依赖。
-
-## 功能索引
-
-| 平台目录 | z42 包 | 宿主原生目录 | 目标平台 |
-|---|---|---|---|
-| `web/` | [zorb.web](web/zorb.web/zorb.web.z42.toml) | [web/native](web/native/README.md) | Browser / WASM（DOM + Canvas2D/WebGPU + 复用 `zorb.html`） |
-| `desktop/` | [zorb.desktop](desktop/zorb.desktop/zorb.desktop.z42.toml) | [desktop/native](desktop/native/README.md) | macOS / Windows / Linux |
-| `mobile/` | [zorb.mobile](mobile/zorb.mobile/zorb.mobile.z42.toml) | [mobile/native](mobile/native/README.md) | iOS / Android |
-| `server/` | [zorb.server](server/zorb.server/zorb.server.z42.toml) | [server/native](server/native/README.md) | Server（零 UI 依赖的统一 `IApp`，HTTP / WebSocket / RPC，可按需组合 `zorb.html` 做 SSR） |
-
-## 如何测试验证
-
-```sh
-z42 test src/platforms/web/zorb.web
-z42 test src/platforms/server/zorb.server
-```
-
-## 关联文档
-
-- [架构与组织规范](../../docs/agent/rules/architecture.md)
-- [数据与渲染分离架构](../../docs/internals/src/rendering-architecture.md)
+> 所有 z42 托管的应用组装逻辑在 `src/app/`（`zorb.app` / `zorb.app.server` / `zorb.app.web` / `zorb.app.native`），渲染后端在 `src/render/`。

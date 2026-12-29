@@ -1,0 +1,14 @@
+[project]
+name        = "zorb.render.html"
+version     = "0.1.0"
+kind        = "lib"
+description = "HTML rendering backend, HTML5 document shell (MetaTag/LinkTag/ScriptTag), and static site exporter for zorb."
+license     = "MIT"
+
+[dependencies]
+"zorb.core"   = { path = "../../core/zorb.core" }
+"zorb.ui"     = { path = "../../ui/zorb.ui" }
+"zorb.render" = { path = "../zorb.render" }
+
+[lints]
+"style.fnLinesHard" = "error"

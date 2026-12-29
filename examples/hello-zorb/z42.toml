@@ -2,13 +2,15 @@
 name        = "hello-zorb"
 version     = "0.1.0"
 kind        = "exe"
-description = "Starter web example demonstrating IApp + UiApp feature, data/rendering separation, and dynamic DOM <-> Graphics <-> HTML SSR switching."
+description = "Starter web example demonstrating WebApp, data/rendering separation, and dynamic DOM <-> Canvas2D <-> HTML SSR switching."
 license     = "MIT"
 
 [dependencies]
-"zorb.core"   = { path = "../../src/core/zorb.core" }
-"zorb.app"    = { path = "../../src/app/zorb.app" }
-"zorb.ui"     = { path = "../../src/ui/zorb.ui" }
-"zorb.render" = { path = "../../src/render/zorb.render" }
-"zorb.html"   = { path = "../../src/render/zorb.html" }
-"zorb.web"    = { path = "../../src/platforms/web/zorb.web" }
+"zorb.core"          = { path = "../../src/core/zorb.core" }
+"zorb.app"           = { path = "../../src/app/zorb.app" }
+"zorb.ui"            = { path = "../../src/ui/zorb.ui" }
+"zorb.render"        = { path = "../../src/render/zorb.render" }
+"zorb.render.dom"    = { path = "../../src/render/zorb.render.dom" }
+"zorb.render.canvas" = { path = "../../src/render/zorb.render.canvas" }
+"zorb.render.html"   = { path = "../../src/render/zorb.render.html" }
+"zorb.app.web"       = { path = "../../src/app/zorb.app.web" }

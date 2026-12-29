@@ -1,0 +1,14 @@
+[project]
+name        = "zorb.app.server"
+version     = "0.1.0"
+kind        = "lib"
+description = "Server application assembly (ServerApp, HTTP server bridge, RPC-ready) with zero UI, render, or HTML dependency."
+license     = "MIT"
+
+[dependencies]
+"zorb.core" = { path = "../../core/zorb.core" }
+"zorb.rpc"  = { path = "../../core/zorb.rpc" }
+"zorb.app"  = { path = "../zorb.app" }
+
+[lints]
+"style.fnLinesHard" = "error"
