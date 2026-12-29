@@ -2,12 +2,13 @@
 name        = "hello-zorb"
 version     = "0.1.0"
 kind        = "exe"
-description = "Starter example demonstrating IApp, data/rendering separation, and dynamic DOM <-> Graphics <-> SSR switching."
+description = "Starter web example demonstrating IApp + UiApp feature, data/rendering separation, and dynamic DOM <-> Graphics <-> HTML SSR switching."
 license     = "MIT"
 
 [dependencies]
 "zorb.core"   = { path = "../../src/core/zorb.core" }
-"zorb.ui"     = { path = "../../src/core/zorb.ui" }
-"zorb.render" = { path = "../../src/render/zorb.render" }
 "zorb.app"    = { path = "../../src/app/zorb.app" }
+"zorb.ui"     = { path = "../../src/ui/zorb.ui" }
+"zorb.render" = { path = "../../src/render/zorb.render" }
+"zorb.html"   = { path = "../../src/render/zorb.html" }
 "zorb.web"    = { path = "../../src/platforms/web/zorb.web" }

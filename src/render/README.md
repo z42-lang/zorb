@@ -2,20 +2,22 @@
 
 ## 职责
 
-渲染运行时与可插拔渲染管线子系统，负责将 `zorb.ui` 的纯数据组件树（`UiNode`）和增量补丁（`UiPatch`）对接到任意渲染后端（DOM / 图形 API / 原生控件 / 文本或标记序列化 / Headless 测试后端），并支持运行时按 `RenderConfig` 动态选择与热切换。
-
-本子系统只依赖 `zorb.core` 与 `zorb.ui`，不依赖具体平台（Web / Desktop / Mobile / Server）或 HTML 等目标格式。
+渲染运行时与可插拔渲染管线子系统，包含两个分层包：
+- `zorb.render`：完全平台无关与格式无关的渲染核心（`IRenderBackend`、`ITextRenderer`、`IUiHost`、`GraphicsRenderBackend`、`UiAppFeature`）。
+- `zorb.html`：独立的 HTML 媒介渲染与 SSG/SSR 包（`HtmlSsrRenderBackend`、`HtmlDocument`、`MetaTag`、`StaticSiteExporter`），供 `site` 官网、`server` SSR 与 `web` 复用，不依赖浏览器 DOM/Canvas。
 
 ## 功能索引
 
 | 包 | 命名空间 | 职责 |
 |---|---|---|
-| [zorb.render](zorb.render/zorb.render.z42.toml) | `Zorb.Render` | `IRenderBackend`、`ITextRenderer`、`IRendererRegistry`、`IUiHost`、`ILayoutEngine`、`ISceneBuilder`、`IGraphicsContext`、`GraphicsRenderBackend`、`HeadlessRenderBackend` |
+| [zorb.render](zorb.render/zorb.render.z42.toml) | `Zorb.Render` | `IRenderBackend`、`IRenderPlatform`、`ITextRenderer`、`IRendererRegistry`、`IUiHost`、`UiApp`、`ILayoutEngine`、`ISceneBuilder`、`IGraphicsContext`、`GraphicsRenderBackend` |
+| [zorb.html](zorb.html/zorb.html.z42.toml) | `Zorb.Html` | `IHtmlRenderer`、`HtmlSsrRenderBackend`、`IHtmlDocument`、`HtmlDocument`、`MetaTag`、`LinkTag`、`ScriptTag`、`IStaticSiteExporter`、`HtmlHost` |
 
 ## 如何测试验证
 
 ```sh
 z42 test src/render/zorb.render
+z42 test src/render/zorb.html
 ```
 
 ## 关联文档

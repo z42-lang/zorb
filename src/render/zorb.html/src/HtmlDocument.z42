@@ -1,11 +1,12 @@
-namespace Zorb.Web;
+namespace Zorb.Html;
 
 using Std.Collections;
 using Std.Text;
 using Zorb.UI;
 using Zorb.App;
+using Zorb.Render;
 
-/// Structured HTML <meta> tag descriptor (Web/HTML-specific).
+/// Structured HTML <meta> tag descriptor (HTML medium only; never leaked into Zorb.App).
 public sealed class MetaTag {
     public string AttrName { get; }
     public string AttrValue { get; }
@@ -59,7 +60,7 @@ public sealed class ScriptTag {
         new ScriptTag(src, null, false, true, false);
 }
 
-/// Web/HTML document shell contract for SSG websites and SSR initial hydration pages.
+/// HTML document shell contract for SSG websites and SSR initial hydration pages.
 public interface IHtmlDocument {
     string Title { get; }
     string Description { get; }
@@ -67,7 +68,7 @@ public interface IHtmlDocument {
     string RenderApp(IApp app, IHtmlRenderer? renderer = null);
 }
 
-/// Default HTML5 document shell living in Zorb.Web (never leaked into cross-platform Zorb.App).
+/// Default HTML5 document shell living in Zorb.Html (shared by site SSG, server SSR, and web).
 public sealed class HtmlDocument : IHtmlDocument {
     public string Title { get; set; }
     public string Description { get; set; }
@@ -153,7 +154,7 @@ public sealed class HtmlDocument : IHtmlDocument {
     }
 
     public string RenderApp(IApp app, IHtmlRenderer? renderer = null) {
-        var host = app.Host;
+        var host = UiApp.GetHost(app);
         if (host == null) {
             return "";
         }

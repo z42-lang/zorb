@@ -1,4 +1,4 @@
-namespace Zorb.Web;
+namespace Zorb.Html;
 
 using Std.Collections;
 using Std.IO;
@@ -37,7 +37,7 @@ public interface IStaticSiteExporter {
         List<StaticAsset>? assets = null);
 }
 
-/// Default filesystem-backed static site exporter living in Zorb.Web.
+/// Default filesystem-backed static site exporter living in Zorb.Html.
 public sealed class StaticSiteExporter : IStaticSiteExporter {
     public string EntryFileName { get; set; }
 

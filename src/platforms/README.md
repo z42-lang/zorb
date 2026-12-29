@@ -12,10 +12,10 @@
 
 | 平台目录 | z42 包 | 宿主原生目录 | 目标平台 |
 |---|---|---|---|
-| `web/` | [zorb.web](web/zorb.web/zorb.web.z42.toml) | [web/native](web/native/README.md) | Browser / WASM（DOM + Canvas2D/WebGPU + HTML SSR/SSG、`HtmlDocument`、`MetaTag`） |
+| `web/` | [zorb.web](web/zorb.web/zorb.web.z42.toml) | [web/native](web/native/README.md) | Browser / WASM（DOM + Canvas2D/WebGPU + 复用 `zorb.html`） |
 | `desktop/` | [zorb.desktop](desktop/zorb.desktop/zorb.desktop.z42.toml) | [desktop/native](desktop/native/README.md) | macOS / Windows / Linux |
 | `mobile/` | [zorb.mobile](mobile/zorb.mobile/zorb.mobile.z42.toml) | [mobile/native](mobile/native/README.md) | iOS / Android |
-| `server/` | [zorb.server](server/zorb.server/zorb.server.z42.toml) | [server/native](server/native/README.md) | Server（HTTP / WebSocket / RPC / SSR 作为统一 `IApp` 运行） |
+| `server/` | [zorb.server](server/zorb.server/zorb.server.z42.toml) | [server/native](server/native/README.md) | Server（零 UI 依赖的统一 `IApp`，HTTP / WebSocket / RPC，可按需组合 `zorb.html` 做 SSR） |
 
 ## 如何测试验证
 

@@ -1,19 +1,23 @@
 using Std.Harness;
-using Zorb.Core;
-using Zorb.UI;
-using Zorb.Render;
 using Zorb.App;
+
+class StubFeature : IAppFeature {
+    public string FeatureId => "stub.feature";
+    public int StartCount { get; private set; }
+    public int StopCount { get; private set; }
+
+    public void OnStart(IApp app) { StartCount = StartCount + 1; }
+    public void OnStop(IApp app) { StopCount = StopCount + 1; }
+}
 
 class StubPlatform : IPlatformAdapter {
     public string PlatformName => "stub";
+    public int BuildCount { get; private set; }
     public int StartCount { get; private set; }
     public int StopCount { get; private set; }
     public string? StartedAppName { get; private set; }
 
-    public void ConfigureRenderers(IRendererRegistry registry) {
-        registry.Register(() => new HeadlessRenderBackend("stub-a", 100));
-        registry.Register(() => new HeadlessRenderBackend("stub-b", 50));
-    }
+    public void OnBuild(IAppBuilder builder) { BuildCount = BuildCount + 1; }
 
     public void OnStart(IApp app) {
         StartCount = StartCount + 1;
@@ -23,79 +27,45 @@ class StubPlatform : IPlatformAdapter {
     public void OnStop() { StopCount = StopCount + 1; }
 }
 
-class SamplePage : IComponent {
-    readonly string _title;
-
-    public SamplePage(string title) {
-        _title = title;
-    }
-
-    public UiNode Build(IBuildContext ctx) {
-        return Ui.Column(
-            Ui.Heading(_title, 1),
-            Ui.Text($"Backend: {ctx.ActiveBackendId}")
-        );
-    }
-}
-
 [Test]
-void AppBuilderAssemblesUiAppLifecycleAndRendererSwitch() {
+void AppBuilderDrivesPlatformAndFeatureLifecyclesWithoutUiDependency() {
     var platform = new StubPlatform();
-    IApp app = AppBuilder.Create("z42-app")
+    var feature = new StubFeature();
+
+    IApp app = AppBuilder.Create("headless-core-app")
         .UsePlatform(platform)
-        .UseRenderConfig(RenderConfig.ForBackend("stub-a"))
-        .UseRoot(new SamplePage("Welcome to z42"))
+        .UseFeature(feature)
         .Build();
 
     Assert.Equal(AppState.Created, app.State);
     Assert.Equal("stub", app.PlatformName);
-    var host = app.Host;
-    Assert.True(host != null);
-    if (host != null) {
-        Assert.Equal("stub-a", host.ActiveBackendId);
-    }
+    Assert.Equal(1, platform.BuildCount);
+    Assert.True(app.FindFeature("stub.feature") != null);
+    Assert.Equal(1, app.ListFeatureIds().Count);
 
     app.Start();
     Assert.Equal(AppState.Running, app.State);
+    Assert.Equal(1, feature.StartCount);
     Assert.Equal(1, platform.StartCount);
-    Assert.Equal("z42-app", platform.StartedAppName);
-
-    app.SwitchRenderer(RenderConfig.ForBackend("stub-b"));
-    if (host != null) {
-        Assert.Equal("stub-b", host.ActiveBackendId);
-    }
+    Assert.Equal("headless-core-app", platform.StartedAppName);
 
     app.Stop();
     Assert.Equal(AppState.Stopped, app.State);
     Assert.Equal(1, platform.StopCount);
+    Assert.Equal(1, feature.StopCount);
 }
 
 [Test]
-void AppBuilderSupportsHeadlessAppWithoutUiRoot() {
-    var platform = new StubPlatform();
-    IApp app = AppBuilder.Create("headless-worker")
-        .UsePlatform(platform)
-        .Build();
-
-    Assert.True(app.Host == null);
-    app.Start();
-    Assert.Equal(AppState.Running, app.State);
-    Assert.Equal("headless-worker", platform.StartedAppName);
-
-    app.Stop();
-    Assert.Equal(AppState.Stopped, app.State);
-}
-
-[Test]
-void DefaultRouterNavigatesAndUpdatesSignal() {
-    IRouter router = new DefaultRouter("/");
-    router.Register("/", () => new SamplePage("Home"));
-    router.Register("/playground", () => new SamplePage("Playground"));
+void GenericDefaultRouterNavigatesAndResolvesTargets() {
+    IRouter<string> router = new DefaultRouter<string>("/");
+    router.Register("/", () => "home-handler");
+    router.Register("/api/health", () => "health-handler");
 
     Assert.Equal("/", router.CurrentPath.Value);
-    Assert.True(router.ResolveCurrent() != null);
+    Assert.Equal("home-handler", router.ResolveCurrent());
 
-    Assert.True(router.Navigate("/playground"));
-    Assert.Equal("/playground", router.CurrentPath.Value);
+    Assert.True(router.Navigate("/api/health"));
+    Assert.Equal("/api/health", router.CurrentPath.Value);
+    Assert.Equal("health-handler", router.ResolveCurrent());
     Assert.False(router.Navigate("/missing"));
 }

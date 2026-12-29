@@ -34,13 +34,14 @@
 
 | 层 / 包 | 公开接口（契约） | 默认实现（可替换） | 禁止事项 |
 |---|---|---|---|
-| `zorb.core` (`Zorb.Core`) | `ISubscription`、`IReadOnlySignal<T>`、`ISignal<T>` | `CallbackSubscription`、`SubscriptionBag`、`Signal<T>`、`Computed<T>` | 不感知 UI 节点、DOM、图形 API 或网络协议 |
-| `zorb.ui` (`Zorb.UI`) | `IBuildContext`、`IComponent`、`IUiDiffer` | `UiNode`、`UiStyle`、`VectorGraphic`、`UiEvent`、`UiPatch`、`DefaultUiDiffer` | 零渲染实现依赖；不感知任何 HTML、渲染后端、布局或图形 API |
-| `zorb.render` (`Zorb.Render`) | `IRenderBackend`、`ITextRenderer`、`IRendererResolver`、`IRendererRegistry`、`IUiHost`、`ILayoutEngine`、`ISceneBuilder`、`IGraphicsContext` | `RendererRegistry`、`UiHost`、`FlowLayoutEngine`、`DefaultSceneBuilder`、`GraphicsRenderBackend`、`HeadlessRenderBackend` | 不直接依赖 HTML、浏览器 DOM、Canvas、Skia、UIKit 或 Android View |
-| `zorb.app` (`Zorb.App`) | `IPlatformAdapter`、`IApp`、`IAppBuilder`、`IRouter` | `ZorbApp`、`AppBuilder`、`DefaultRouter` | 不包含 HTML（`MetaTag`/`HtmlDocument`）或具体平台原生桥实现 |
-| `platforms/web/zorb.web` (`Zorb.Web`) | `IDomBridge`、`ICanvas2DBridge`、`IHtmlRenderer`、`IHtmlDocument`、`IStaticSiteExporter`、`WebPlatformAdapter`、`WebHost` | `WebDomBackend`、`WebCanvasGraphicsContext`、`HtmlSsrRenderBackend`、`HtmlDocument`、`StaticSiteExporter` | 不把 HTML/浏览器类型泄漏回 `zorb.ui` / `zorb.render` / `zorb.app` |
-| `platforms/server/zorb.server` (`Zorb.Server`) | `IHttpServerBridge`、`ServerPlatformAdapter`、`ServerHost` | `InMemoryHttpServerBridge`（以及 `native/` 下的真实网络传输实现） | 作为 `IApp` 的一种平台实现，不侵入 `zorb.app` |
-| `platforms/desktop` / `platforms/mobile` | `IWindowNativeBridge`、`IDesktopGraphicsBridge`、`IMobileLifecycleBridge`、`IMobileSurfaceBridge` | 实现 `IPlatformAdapter` 与原生桥接并注册到 `IRendererRegistry` | 彼此物理隔离，互不依赖 |
+| `src/core/zorb.core` (`Zorb.Core`) | `ISubscription`、`IReadOnlySignal<T>`、`ISignal<T>` | `CallbackSubscription`、`SubscriptionBag`、`Signal<T>`、`Computed<T>` | 不感知 UI 节点、DOM、图形 API 或网络协议 |
+| `src/app/zorb.app` (`Zorb.App`) | `IPlatformAdapter`、`IApp`、`IAppBuilder`、`IAppFeature`、`IRouter<T>` | `ZorbApp`、`AppBuilder`、`DefaultRouter<T>` | 只依赖 `zorb.core`；不包含 UI、Render、HTML 或具体平台原生桥 |
+| `src/ui/zorb.ui` (`Zorb.UI`) | `IBuildContext`、`IComponent`、`IUiDiffer` | `UiNode`、`UiStyle`、`VectorGraphic`、`UiEvent`、`UiPatch`、`DefaultUiDiffer` | 零渲染实现依赖；不感知任何 HTML、渲染后端、布局或图形 API |
+| `src/render/zorb.render` (`Zorb.Render`) | `IRenderBackend`、`IRenderPlatform`、`ITextRenderer`、`IRendererRegistry`、`IUiHost`、`IUiAppFeature`、`ILayoutEngine`、`ISceneBuilder`、`IGraphicsContext` | `RendererRegistry`、`UiHost`、`UiAppFeature`、`FlowLayoutEngine`、`DefaultSceneBuilder`、`GraphicsRenderBackend`、`HeadlessRenderBackend` | 不直接依赖 HTML、浏览器 DOM、Canvas、Skia、UIKit 或 Android View |
+| `src/render/zorb.html` (`Zorb.Html`) | `IHtmlRenderer`、`IHtmlDocument`、`IStaticSiteExporter`、`HtmlHost` | `HtmlSsrRenderBackend`、`HtmlDocument`、`MetaTag`、`LinkTag`、`ScriptTag`、`StaticSiteExporter`、`StaticHtmlPlatform` | 独立 HTML 媒介包；不依赖浏览器 DOM/Canvas 或 Server |
+| `src/platforms/web/zorb.web` (`Zorb.Web`) | `IDomBridge`、`ICanvas2DBridge`、`WebPlatformAdapter`、`WebHost` | `WebDomBackend`、`WebCanvasGraphicsContext`、`InMemoryDomBridge`、`InMemoryCanvas2DBridge` | 复用 `zorb.html`，不把浏览器类型泄漏回上层包 |
+| `src/platforms/server/zorb.server` (`Zorb.Server`) | `IHttpServerBridge`、`ServerPlatformAdapter`、`ServerHost` | `InMemoryHttpServerBridge`（以及 `native/` 下的真实网络传输实现） | 仅依赖 `zorb.core` / `zorb.app` / `zorb.rpc`，纯后端零 UI / 零 HTML |
+| `src/platforms/desktop` / `mobile` | `IWindowNativeBridge`、`IDesktopGraphicsBridge`、`IMobileLifecycleBridge`、`IMobileSurfaceBridge` | 实现 `IRenderPlatform` 与原生桥接并注册到 `IRendererRegistry` | 彼此物理隔离，互不依赖 |
 
 ## 3. 动态配置与热切换机制
 

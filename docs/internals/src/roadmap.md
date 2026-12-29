@@ -5,9 +5,9 @@
 ## 里程碑 1：官网（z42-lang.github.io）与 Playground
 
 ### 1.1 官网（SSG / SSR 优先）— 已完成 `examples/z42-site` 原型并可导出完整静态站点
-- 已通过 `zorb.ui` 声明式语义组件（`Ui.Header` / `Ui.Nav` / `Ui.Main` / `Ui.Section` / `Ui.Footer` / `Ui.HeadingNodes` / `Ui.ParagraphNodes` / `Ui.CodeBlock` / `Ui.Icon(VectorGraphic)`）完整重建 `z42-lang.github.io` 首页，页面组件零 HTML 字符串拼接。
-- 已将 HTML 专属能力收口在 `zorb.web`：`HtmlDocument`（`MetaTag`/`LinkTag`/`ScriptTag`、OG/Twitter、Favicon、SSG 净输出）、`HtmlSsrRenderBackend` 与 `IStaticSiteExporter` / `StaticSiteExporter`，保持全平台 `zorb.app` 与 `zorb.render` 零 HTML 污染。
-- 已验证同一套 `Z42HomePage` 组件可同时经 `HtmlSsrRenderBackend` 导出静态站点（`index.html` / `styles.css` / `script.js` / `.nojekyll`），并在 `WebDomBackend`（DOM）与 `WebCanvasGraphicsContext`（Canvas2D）之间动态热切换渲染。
+- 已通过 `src/ui/zorb.ui` 声明式语义组件（`Ui.Header` / `Ui.Nav` / `Ui.Main` / `Ui.Section` / `Ui.Footer` / `Ui.HeadingNodes` / `Ui.ParagraphNodes` / `Ui.CodeBlock` / `Ui.Icon(VectorGraphic)`）完整重建 `z42-lang.github.io` 首页，页面组件零 HTML 字符串拼接。
+- 已将 HTML 媒介能力独立为 `src/render/zorb.html`：`HtmlDocument`（`MetaTag`/`LinkTag`/`ScriptTag`、OG/Twitter、Favicon、SSG 净输出）、`HtmlSsrRenderBackend`、`HtmlHost` 与 `IStaticSiteExporter` / `StaticSiteExporter`——`site` 模板无需依赖浏览器 `zorb.web`，全平台 `zorb.app` 与 `zorb.server` 零 UI / 零 HTML 污染。
+- 已验证 `examples/z42-site` 纯 SSG 导出（`index.html` / `styles.css` / `script.js` / `.nojekyll`），同时 `examples/hello-zorb` 验证了 `WebDomBackend`（DOM）↔ `WebCanvasGraphicsContext`（Canvas2D）↔ `HtmlSsrRenderBackend` 的动态热切换。
 
 ### 1.2 Playground（Web 交互 + 动态切换 DOM / Canvas 渲染）
 - 依托 `zorb.ui` + `zorb.render` + `zorb.web` 构建编辑器、示例切换、运行输出与渲染模式切换器（DOM ↔ Canvas2D）。
@@ -17,7 +17,7 @@
 ## 里程碑 2：全栈 RPC 与 Server 平台
 
 - 在 `zorb.rpc` 定义强类型服务契约、编解码与传输接口（`IRpcCodec`、`IRpcTransport`）。
-- 在 `src/platforms/server/zorb.server` 将 Server 作为统一 `IApp` 平台（`ServerPlatformAdapter` + `IHttpServerBridge`），对接 `z42.net`（HTTP / WebSocket / SSE）实现路由、中间件、SSR 托管与 RPC 派发。
+- 在 `src/platforms/server/zorb.server` 将 Server 作为零 UI 依赖的统一 `IApp` 平台（`ServerPlatformAdapter` + `IHttpServerBridge`），对接 `z42.net`（HTTP / WebSocket / SSE）实现路由、中间件与 RPC 派发，需要 SSR 时再按需组合 `zorb.html`。
 
 ## 里程碑 3：Desktop / Mobile 与平台类库交互导出绑定
 

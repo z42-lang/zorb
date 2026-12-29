@@ -2,35 +2,34 @@ namespace Zorb.App;
 
 using Std.Collections;
 using Zorb.Core;
-using Zorb.UI;
 
-/// Reactive client/server routing contract shared across Web, Desktop, Mobile, and SSR.
-public interface IRouter {
+/// Reactive generic path-based routing contract usable for UI components, HTTP handlers, or commands.
+public interface IRouter<T> {
     IReadOnlySignal<string> CurrentPath { get; }
-    void Register(string path, Func<IComponent> componentFactory);
+    void Register(string path, Func<T> targetFactory);
     bool Navigate(string path);
-    IComponent? ResolveCurrent();
+    T? ResolveCurrent();
 }
 
-/// Default path-based router backed by ISignal<string>.
-public sealed class DefaultRouter : IRouter {
+/// Default generic path-based router backed by ISignal<string> (zero UI or HTTP dependency).
+public sealed class DefaultRouter<T> : IRouter<T> {
     readonly ISignal<string> _path;
-    readonly Dictionary<string, Func<IComponent>> _routes;
-    Func<IComponent>? _fallback;
+    readonly Dictionary<string, Func<T>> _routes;
+    Func<T>? _fallback;
 
     public DefaultRouter(string initialPath = "/") {
         _path = new Signal<string>(initialPath);
-        _routes = new Dictionary<string, Func<IComponent>>();
+        _routes = new Dictionary<string, Func<T>>();
         _fallback = null;
     }
 
     public IReadOnlySignal<string> CurrentPath => _path;
 
-    public void Register(string path, Func<IComponent> componentFactory) {
-        _routes[path] = componentFactory;
+    public void Register(string path, Func<T> targetFactory) {
+        _routes[path] = targetFactory;
     }
 
-    public void SetFallback(Func<IComponent> fallbackFactory) {
+    public void SetFallback(Func<T> fallbackFactory) {
         _fallback = fallbackFactory;
     }
 
@@ -42,7 +41,7 @@ public sealed class DefaultRouter : IRouter {
         return true;
     }
 
-    public IComponent? ResolveCurrent() {
+    public T? ResolveCurrent() {
         string current = _path.Value;
         if (_routes.ContainsKey(current)) {
             var factory = _routes[current];
@@ -52,6 +51,6 @@ public sealed class DefaultRouter : IRouter {
         if (fb != null) {
             return fb();
         }
-        return null;
+        return default(T);
     }
 }

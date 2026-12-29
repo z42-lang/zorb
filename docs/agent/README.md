@@ -8,9 +8,10 @@
 
 | 要动什么 | 目录 README | 关联文档 |
 |---|---|---|
-| 框架核心（core / ui / rpc） | [src/core](../../src/core/README.md) | [internals](../../docs/internals/src/README.md) · [architecture](rules/architecture.md) |
-| 渲染管线（render） | [src/render](../../src/render/README.md) | [rendering-architecture](../../docs/internals/src/rendering-architecture.md) · [architecture](rules/architecture.md) |
-| 应用抽象（app） | [src/app](../../src/app/README.md) | [architecture](rules/architecture.md) |
+| 框架基础（core / rpc） | [src/core](../../src/core/README.md) | [internals](../../docs/internals/src/README.md) · [architecture](rules/architecture.md) |
+| 应用内核（app，零 UI） | [src/app](../../src/app/README.md) | [architecture](rules/architecture.md) |
+| 声明式 UI 模型（ui） | [src/ui](../../src/ui/README.md) | [rendering-architecture](../../docs/internals/src/rendering-architecture.md) · [architecture](rules/architecture.md) |
+| 渲染管线与 HTML 媒介（render / html） | [src/render](../../src/render/README.md) | [rendering-architecture](../../docs/internals/src/rendering-architecture.md) · [architecture](rules/architecture.md) |
 | 平台实现与原生接口（web / desktop / mobile / server） | [src/platforms](../../src/platforms/README.md) | [internals](../../docs/internals/src/README.md) · [architecture](rules/architecture.md) |
 | 开发者 CLI | [src/cli](../../src/cli/README.md) | [reference](../../docs/reference/src/README.md) |
 | 端到端测试 / 基准 | [src/tests](../../src/tests/README.md) · [src/benches](../../src/benches/README.md) | [workflow](rules/workflow.md) |

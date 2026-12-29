@@ -1,17 +1,21 @@
 # zorb 根工作区清单
 #
-# 分层 DAG 依赖图：
-#   src/core/      → zorb.core ← zorb.ui / zorb.rpc
-#   src/render/    → zorb.render → zorb.core, zorb.ui
-#   src/app/       → zorb.app → zorb.core, zorb.ui, zorb.render
+# 分层 DAG 依赖图（完全无环、纯后端零 UI / 零 HTML）：
+#   src/core/      → zorb.core ← zorb.rpc
+#   src/app/       → zorb.app → zorb.core（全平台应用内核，零 UI / 零渲染 / 零 HTML）
+#   src/ui/        → zorb.ui → zorb.core（纯声明式 UI 数据模型，零渲染）
+#   src/render/    → zorb.render → zorb.core, zorb.ui, zorb.app
+#                    zorb.html   → zorb.core, zorb.ui, zorb.render, zorb.app（HTML 媒介与 SSG/SSR）
 #   src/platforms/ → web / desktop / mobile / server（各自包含 z42 托管包 + native/ 原生接口实现）
+#                    注：zorb.server 只依赖 zorb.core, zorb.app, zorb.rpc（纯后端零 UI）
 #   src/cli/       → zorb.cli → zorb.core
 
 [workspace]
 members = [
     "src/core/*",
-    "src/render/*",
     "src/app/*",
+    "src/ui/*",
+    "src/render/*",
     "src/platforms/web/zorb.web",
     "src/platforms/desktop/zorb.desktop",
     "src/platforms/mobile/zorb.mobile",
@@ -20,14 +24,15 @@ members = [
 ]
 default_members = [
     "zorb.core",
-    "zorb.ui",
-    "zorb.rpc",
-    "zorb.render",
     "zorb.app",
-    "zorb.server",
+    "zorb.rpc",
+    "zorb.ui",
+    "zorb.render",
+    "zorb.html",
     "zorb.web",
     "zorb.desktop",
     "zorb.mobile",
+    "zorb.server",
     "zorb.cli",
 ]
 
@@ -37,12 +42,13 @@ cache_dir  = "${output_dir}/cache"
 
 [workspace.build.graph]
 "zorb.core"    = []
-"zorb.ui"      = ["zorb.core"]
+"zorb.app"     = ["zorb.core"]
 "zorb.rpc"     = ["zorb.core"]
-"zorb.render"  = ["zorb.core", "zorb.ui"]
-"zorb.app"     = ["zorb.core", "zorb.ui", "zorb.render"]
-"zorb.server"  = ["zorb.core", "zorb.ui", "zorb.rpc", "zorb.render", "zorb.app"]
-"zorb.web"     = ["zorb.core", "zorb.ui", "zorb.rpc", "zorb.render", "zorb.app"]
-"zorb.desktop" = ["zorb.core", "zorb.ui", "zorb.rpc", "zorb.render", "zorb.app"]
-"zorb.mobile"  = ["zorb.core", "zorb.ui", "zorb.rpc", "zorb.render", "zorb.app"]
+"zorb.ui"      = ["zorb.core"]
+"zorb.render"  = ["zorb.core", "zorb.ui", "zorb.app"]
+"zorb.html"    = ["zorb.core", "zorb.ui", "zorb.render", "zorb.app"]
+"zorb.web"     = ["zorb.core", "zorb.app", "zorb.ui", "zorb.render", "zorb.html", "zorb.rpc"]
+"zorb.desktop" = ["zorb.core", "zorb.app", "zorb.ui", "zorb.render", "zorb.rpc"]
+"zorb.mobile"  = ["zorb.core", "zorb.app", "zorb.ui", "zorb.render", "zorb.rpc"]
+"zorb.server"  = ["zorb.core", "zorb.app", "zorb.rpc"]
 "zorb.cli"     = ["zorb.core"]

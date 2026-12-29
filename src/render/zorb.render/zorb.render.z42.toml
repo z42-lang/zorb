@@ -7,7 +7,8 @@ license     = "MIT"
 
 [dependencies]
 "zorb.core" = { path = "../../core/zorb.core" }
-"zorb.ui"   = { path = "../../core/zorb.ui" }
+"zorb.ui"   = { path = "../../ui/zorb.ui" }
+"zorb.app"  = { path = "../../app/zorb.app" }
 
 [lints]
 "style.fnLinesHard" = "error"

@@ -6,7 +6,7 @@ description = "Declarative, cross-platform UI tree, layout, styling, and navigat
 license     = "MIT"
 
 [dependencies]
-"zorb.core" = { path = "../zorb.core" }
+"zorb.core" = { path = "../../core/zorb.core" }
 
 [lints]
 "style.fnLinesHard" = "error"

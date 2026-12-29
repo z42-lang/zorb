@@ -1,24 +1,31 @@
 namespace Zorb.App;
 
+using Std.Collections;
 using Zorb.Core;
-using Zorb.UI;
-using Zorb.Render;
 
-/// Application lifecycle state.
+/// Application lifecycle state shared across Web, Desktop, Mobile, and Server.
 public enum AppState {
     Created,
     Running,
     Stopped
 }
 
+/// Optional lifecycle-aware capability attached to an IApp (e.g. UI host, RPC, telemetry).
+/// Keeps zorb.app completely free of UI, rendering, HTML, and transport dependencies.
+public interface IAppFeature {
+    string FeatureId { get; }
+    void OnStart(IApp app);
+    void OnStop(IApp app);
+}
+
 /// Platform adapter contract implemented by each target under src/platforms/
-/// (web, desktop, mobile, server) to register render backends and hook platform lifecycles.
+/// (web, desktop, mobile, server).
 public interface IPlatformAdapter {
     /// Target identifier (e.g. "web", "desktop", "mobile", "server").
     string PlatformName { get; }
 
-    /// Registers platform-specific render backends into the app's renderer registry.
-    void ConfigureRenderers(IRendererRegistry registry);
+    /// Optional hook executed during AppBuilder.Build() before finalizing features.
+    void OnBuild(IAppBuilder builder);
 
     /// Called once when the application starts running on this platform.
     void OnStart(IApp app);
@@ -27,57 +34,75 @@ public interface IPlatformAdapter {
     void OnStop();
 }
 
-/// Unified, platform-agnostic application contract shared across Web, Desktop, Mobile, and Server.
-/// Applications program against IApp / IAppBuilder without knowing platform or native details.
+/// Unified, platform-agnostic application kernel shared by Web, Desktop, Mobile, and Server.
+/// Zero UI, rendering, or HTML assumptions live here; optional capabilities attach via IAppFeature.
 public interface IApp {
     AppConfig Config { get; }
     AppState State { get; }
     string PlatformName { get; }
-    /// Mounted UI host when the app declares a root component via UseRoot(...); null for headless/API apps.
-    IUiHost? Host { get; }
-    IRouter Router { get; }
 
     void Start();
     void Stop();
-    void SwitchRenderer(RenderConfig newConfig);
+
+    IAppFeature? FindFeature(string featureId);
+    List<string> ListFeatureIds();
 }
 
 /// Fluent builder contract for assembling any zorb application (Web, Desktop, Mobile, or Server).
 public interface IAppBuilder {
+    AppConfig Config { get; }
+    IPlatformAdapter? Platform { get; }
+
     IAppBuilder UsePlatform(IPlatformAdapter platform);
-    IAppBuilder UseRenderConfig(RenderConfig config);
-    IAppBuilder UseRoot(IComponent rootComponent);
-    IAppBuilder UseRouter(IRouter router);
-    IAppBuilder UseDiffer(IUiDiffer differ);
+    IAppBuilder UseFeature(IAppFeature feature);
+    IAppFeature? FindFeature(string featureId);
     IApp Build();
 }
 
 /// Default platform-agnostic IApp implementation.
 public sealed class ZorbApp : IApp {
     readonly IPlatformAdapter _platform;
+    readonly List<IAppFeature> _features;
+    readonly Dictionary<string, IAppFeature> _featureMap;
     AppState _state;
 
     public AppConfig Config { get; }
     public AppState State => _state;
     public string PlatformName => _platform.PlatformName;
-    public IUiHost? Host { get; }
-    public IRouter Router { get; }
 
-    internal ZorbApp(AppConfig config, IPlatformAdapter platform, IUiHost? host, IRouter router) {
+    internal ZorbApp(AppConfig config, IPlatformAdapter platform, List<IAppFeature> features) {
         Config = config;
         _platform = platform;
-        Host = host;
-        Router = router;
+        _features = features;
+        _featureMap = new Dictionary<string, IAppFeature>();
+        for (int i = 0; i < features.Count; i++) {
+            var f = features[i];
+            _featureMap[f.FeatureId] = f;
+        }
         _state = AppState.Created;
+    }
+
+    public IAppFeature? FindFeature(string featureId) {
+        if (_featureMap.ContainsKey(featureId)) {
+            return _featureMap[featureId];
+        }
+        return null;
+    }
+
+    public List<string> ListFeatureIds() {
+        var ids = new List<string>();
+        for (int i = 0; i < _features.Count; i++) {
+            ids.Add(_features[i].FeatureId);
+        }
+        return ids;
     }
 
     public void Start() {
         if (_state == AppState.Running) {
             return;
         }
-        var host = Host;
-        if (host != null) {
-            host.Mount();
+        for (int i = 0; i < _features.Count; i++) {
+            _features[i].OnStart(this);
         }
         _platform.OnStart(this);
         _state = AppState.Running;
@@ -88,36 +113,26 @@ public sealed class ZorbApp : IApp {
             return;
         }
         _platform.OnStop();
-        var host = Host;
-        if (host != null) {
-            host.Dispose();
+        for (int i = _features.Count - 1; i >= 0; i--) {
+            _features[i].OnStop(this);
         }
         _state = AppState.Stopped;
     }
-
-    public void SwitchRenderer(RenderConfig newConfig) {
-        Config.Render = newConfig;
-        var host = Host;
-        if (host != null) {
-            host.SwitchBackend(newConfig);
-        }
-    }
 }
 
-/// Default IAppBuilder composing AppConfig + IPlatformAdapter + optional IComponent + IRendererRegistry.
+/// Default IAppBuilder composing AppConfig + IPlatformAdapter + optional IAppFeatures.
 public sealed class AppBuilder : IAppBuilder {
     readonly AppConfig _config;
+    readonly List<IAppFeature> _features;
     IPlatformAdapter? _platform;
-    IComponent? _rootComponent;
-    IRouter _router;
-    IUiDiffer? _differ;
+
+    public AppConfig Config => _config;
+    public IPlatformAdapter? Platform => _platform;
 
     AppBuilder(string appName) {
         _config = new AppConfig(appName);
+        _features = new List<IAppFeature>();
         _platform = null;
-        _rootComponent = null;
-        _router = new DefaultRouter();
-        _differ = null;
     }
 
     public static IAppBuilder Create(string appName) => new AppBuilder(appName);
@@ -127,24 +142,24 @@ public sealed class AppBuilder : IAppBuilder {
         return this;
     }
 
-    public IAppBuilder UseRenderConfig(RenderConfig config) {
-        _config.Render = config;
+    public IAppBuilder UseFeature(IAppFeature feature) {
+        for (int i = 0; i < _features.Count; i++) {
+            if (_features[i].FeatureId == feature.FeatureId) {
+                _features[i] = feature;
+                return this;
+            }
+        }
+        _features.Add(feature);
         return this;
     }
 
-    public IAppBuilder UseRoot(IComponent rootComponent) {
-        _rootComponent = rootComponent;
-        return this;
-    }
-
-    public IAppBuilder UseRouter(IRouter router) {
-        _router = router;
-        return this;
-    }
-
-    public IAppBuilder UseDiffer(IUiDiffer differ) {
-        _differ = differ;
-        return this;
+    public IAppFeature? FindFeature(string featureId) {
+        for (int i = 0; i < _features.Count; i++) {
+            if (_features[i].FeatureId == featureId) {
+                return _features[i];
+            }
+        }
+        return null;
     }
 
     public IApp Build() {
@@ -152,13 +167,7 @@ public sealed class AppBuilder : IAppBuilder {
         if (platform == null) {
             throw new Exception("AppBuilder requires a platform adapter via UsePlatform(...).");
         }
-        IUiHost? host = null;
-        var root = _rootComponent;
-        if (root != null) {
-            IRendererRegistry registry = new RendererRegistry();
-            platform.ConfigureRenderers(registry);
-            host = UiHost.Create(root, registry, _config.Render, _differ);
-        }
-        return new ZorbApp(_config, platform, host, _router);
+        platform.OnBuild(this);
+        return new ZorbApp(_config, platform, _features);
     }
 }

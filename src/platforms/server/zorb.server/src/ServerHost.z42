@@ -1,16 +1,13 @@
 namespace Zorb.Server;
 
-using Std.Collections;
-using Zorb.Render;
 using Zorb.App;
 
-/// Server is a first-class zorb platform implementing IPlatformAdapter.
-/// Server applications are assembled with the exact same AppBuilder / IApp abstraction as Web, Desktop, and Mobile.
+/// Server is a first-class zorb platform implementing IPlatformAdapter with ZERO UI or Render dependency.
+/// Server applications are assembled with the exact same AppBuilder / IApp kernel as Web, Desktop, and Mobile.
 public sealed class ServerPlatformAdapter : IPlatformAdapter {
     readonly IHttpServerBridge _bridge;
     readonly string _listenAddress;
     readonly Func<ServerRequest, IApp, ServerResponse>? _requestHandler;
-    readonly List<Func<IRenderBackend>> _extraBackends;
 
     public string PlatformName => "server";
     public IHttpServerBridge Bridge => _bridge;
@@ -23,21 +20,9 @@ public sealed class ServerPlatformAdapter : IPlatformAdapter {
         _bridge = bridge != null ? bridge : new InMemoryHttpServerBridge();
         _listenAddress = listenAddress;
         _requestHandler = requestHandler;
-        _extraBackends = new List<Func<IRenderBackend>>();
     }
 
-    /// Registers an optional server-side render backend (e.g. HtmlSsrRenderBackend from zorb.web).
-    public ServerPlatformAdapter AddRenderBackend(Func<IRenderBackend> factory) {
-        _extraBackends.Add(factory);
-        return this;
-    }
-
-    public void ConfigureRenderers(IRendererRegistry registry) {
-        for (int i = 0; i < _extraBackends.Count; i++) {
-            registry.Register(_extraBackends[i]);
-        }
-        registry.Register(() => new HeadlessRenderBackend("server-headless", 10));
-    }
+    public void OnBuild(IAppBuilder builder) { }
 
     public void OnStart(IApp app) {
         var handler = _requestHandler;

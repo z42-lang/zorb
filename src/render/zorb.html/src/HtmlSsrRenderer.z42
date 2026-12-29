@@ -1,16 +1,45 @@
-namespace Zorb.Web;
+namespace Zorb.Html;
 
 using Std.Collections;
 using Std.Text;
 using Zorb.Core;
 using Zorb.UI;
+using Zorb.App;
 using Zorb.Render;
 
-/// Web-specific HTML serialization contract extending the platform-agnostic ITextRenderer.
+/// HTML serialization contract extending the platform-agnostic ITextRenderer.
 public interface IHtmlRenderer : ITextRenderer {
 }
 
-/// Pluggable Web HTML SSR/SSG render backend ("ssr-html") for websites, docs, and initial hydration.
+/// Minimal IRenderPlatform for pure SSG sites (zorb.html only, no browser DOM/Canvas dependency).
+public sealed class StaticHtmlPlatform : IRenderPlatform {
+    readonly bool _includeHydrationPaths;
+
+    public string PlatformName => "html-ssg";
+
+    public StaticHtmlPlatform(bool includeHydrationPaths = false) {
+        _includeHydrationPaths = includeHydrationPaths;
+    }
+
+    public void ConfigureRenderers(IRendererRegistry registry) {
+        bool includePaths = _includeHydrationPaths;
+        registry.Register(() => new HtmlSsrRenderBackend("ssr-html", 100, includePaths));
+    }
+
+    public void OnBuild(IAppBuilder builder) { }
+    public void OnStart(IApp app) { }
+    public void OnStop() { }
+}
+
+/// Bootstrapper for pure HTML SSG / SSR applications without browser runtime dependencies.
+public static class HtmlHost {
+    public static string SsrBackendId => "ssr-html";
+
+    public static IRenderPlatform CreateStaticPlatform(bool includeHydrationPaths = false) =>
+        new StaticHtmlPlatform(includeHydrationPaths);
+}
+
+/// Pluggable HTML SSR/SSG render backend ("ssr-html") for websites, docs, and server-side rendering.
 public sealed class HtmlSsrRenderBackend : IRenderBackend, IHtmlRenderer {
     readonly RendererCapabilities _caps;
     UiNode? _root;

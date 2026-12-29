@@ -7,7 +7,7 @@ license     = "MIT"
 
 [dependencies]
 "zorb.core"   = { path = "../../../core/zorb.core" }
-"zorb.ui"     = { path = "../../../core/zorb.ui" }
+"zorb.ui"     = { path = "../../../ui/zorb.ui" }
 "zorb.rpc"    = { path = "../../../core/zorb.rpc" }
 "zorb.render" = { path = "../../../render/zorb.render" }
 "zorb.app"    = { path = "../../../app/zorb.app" }

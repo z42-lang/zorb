@@ -1,0 +1,98 @@
+namespace Zorb.Render;
+
+using Zorb.Core;
+using Zorb.UI;
+using Zorb.App;
+
+/// Specialized platform adapter contract for UI-capable targets (Web, Desktop, Mobile, Static/SSR)
+/// that register pluggable IRenderBackend implementations.
+public interface IRenderPlatform : IPlatformAdapter {
+    void ConfigureRenderers(IRendererRegistry registry);
+}
+
+/// Optional IAppFeature contract exposing a mounted IUiHost on an IApp.
+public interface IUiAppFeature : IAppFeature {
+    IUiHost Host { get; }
+    void SwitchRenderer(RenderConfig newConfig);
+}
+
+/// Default IAppFeature wiring an IUiHost into IApp's Start/Stop lifecycle.
+public sealed class UiAppFeature : IUiAppFeature {
+    public string FeatureId => UiApp.FeatureId;
+    public IUiHost Host { get; }
+
+    public UiAppFeature(IUiHost host) {
+        Host = host;
+    }
+
+    public void OnStart(IApp app) {
+        Host.Mount();
+    }
+
+    public void OnStop(IApp app) {
+        Host.Dispose();
+    }
+
+    public void SwitchRenderer(RenderConfig newConfig) {
+        Host.SwitchBackend(newConfig);
+    }
+}
+
+/// Ergonomic helpers for attaching and accessing the optional UI/Render feature on any IApp.
+public static class UiApp {
+    public static string FeatureId => "zorb.ui.host";
+
+    /// Attaches a UI root component using an IRenderPlatform and optional RenderConfig/IUiDiffer.
+    public static IAppBuilder UseUi(
+        IAppBuilder builder,
+        IComponent rootComponent,
+        IRenderPlatform platform,
+        RenderConfig? config = null,
+        IUiDiffer? differ = null) {
+        builder.UsePlatform(platform);
+        IRendererRegistry registry = new RendererRegistry();
+        platform.ConfigureRenderers(registry);
+        return UseUiWithRegistry(builder, rootComponent, registry, config, differ);
+    }
+
+    /// Attaches a UI root component using a custom IRendererRegistry (works on any platform, including Server SSR).
+    public static IAppBuilder UseUiWithRegistry(
+        IAppBuilder builder,
+        IComponent rootComponent,
+        IRendererRegistry registry,
+        RenderConfig? config = null,
+        IUiDiffer? differ = null) {
+        var effective = config != null ? config : builder.Config.Render;
+        builder.Config.Render = effective;
+        IUiHost host = UiHost.Create(rootComponent, registry, effective, differ);
+        builder.UseFeature(new UiAppFeature(host));
+        return builder;
+    }
+
+    /// Retrieves the IUiHost attached to an IApp, or null for headless/UI-less apps.
+    public static IUiHost? GetHost(IApp app) {
+        var feature = app.FindFeature(FeatureId);
+        if (feature is IUiAppFeature uiFeature) {
+            return uiFeature.Host;
+        }
+        return null;
+    }
+
+    /// Retrieves the IUiHost attached to an IApp, throwing if the app has no UI feature attached.
+    public static IUiHost RequireHost(IApp app) {
+        var host = GetHost(app);
+        if (host == null) {
+            throw new Exception("App has no UI feature attached. Configure one via UiApp.UseUi(...).");
+        }
+        return host;
+    }
+
+    /// Dynamically hot-swaps the active render backend at runtime while preserving reactive Signal state.
+    public static void SwitchRenderer(IApp app, RenderConfig newConfig) {
+        app.Config.Render = newConfig;
+        var feature = app.FindFeature(FeatureId);
+        if (feature is IUiAppFeature uiFeature) {
+            uiFeature.SwitchRenderer(newConfig);
+        }
+    }
+}

@@ -6,9 +6,7 @@ description = "Unified cross-platform application abstraction (Web, Desktop, Mob
 license     = "MIT"
 
 [dependencies]
-"zorb.core"   = { path = "../../core/zorb.core" }
-"zorb.ui"     = { path = "../../core/zorb.ui" }
-"zorb.render" = { path = "../../render/zorb.render" }
+"zorb.core" = { path = "../../core/zorb.core" }
 
 [lints]
 "style.fnLinesHard" = "error"

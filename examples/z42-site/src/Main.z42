@@ -4,22 +4,22 @@ using Std.Collections;
 using Std.IO;
 using Zorb.Core;
 using Zorb.App;
-using Zorb.Web;
+using Zorb.Render;
+using Zorb.Html;
 
 void Main() {
-    var dom = new InMemoryDomBridge();
-    var canvas = new InMemoryCanvas2DBridge();
-    IPlatformAdapter web = new WebPlatformAdapter(dom, canvas);
-
-    IApp app = AppBuilder.Create("z42-site")
-        .UsePlatform(web)
-        .UseRenderConfig(RenderConfig.ForMode(RenderMode.Ssr))
-        .UseRoot(new Z42HomePage())
-        .Build();
+    // Pure 'site' archetype: depends ONLY on zorb.core + zorb.app + zorb.ui + zorb.render + zorb.html
+    // (zero browser DOM/Canvas runtime or server dependency).
+    var builder = AppBuilder.Create("z42-site");
+    UiApp.UseUi(
+        builder,
+        new Z42HomePage(),
+        HtmlHost.CreateStaticPlatform(false),
+        RenderConfig.ForMode(RenderMode.Ssr));
+    IApp app = builder.Build();
 
     app.Start();
 
-    // 1. Export clean static HTML + CSS + JS + .nojekyll via IStaticSiteExporter
     var doc = SiteAssets.CreateDocument();
     var assets = new List<StaticAsset>();
     assets.Add(new StaticAsset("styles.css", SiteAssets.StylesCss()));
@@ -33,16 +33,6 @@ void Main() {
     Console.WriteLine($"z42-site: exported {result.WrittenFiles.Count} files ({result.TotalBytes} bytes) to {result.OutputDir}/");
     for (int i = 0; i < result.WrittenFiles.Count; i++) {
         Console.WriteLine($"  wrote {result.WrittenFiles[i]}");
-    }
-
-    // 2. Verify the exact same Z42HomePage component tree renders cleanly on Web DOM and Web Canvas2D
-    var host = app.Host;
-    if (host != null) {
-        app.SwitchRenderer(RenderConfig.ForMode(RenderMode.Dom));
-        Console.WriteLine($"Web DOM backend ({host.ActiveBackendId}): {dom.Operations.Count} DOM operations");
-
-        app.SwitchRenderer(RenderConfig.ForMode(RenderMode.Graphics));
-        Console.WriteLine($"Web Canvas backend ({host.ActiveBackendId}): {canvas.DrawCalls.Count} Canvas2D draw calls");
     }
 
     app.Stop();

@@ -1,17 +1,18 @@
 using Std.Harness;
-using Zorb.Core;
-using Zorb.UI;
 using Zorb.App;
 using Zorb.Server;
 
-class ServerBanner : IComponent {
-    public UiNode Build(IBuildContext ctx) {
-        return Ui.Heading("SSR Server", 1);
-    }
+class ServerMetricsFeature : IAppFeature {
+    public string FeatureId => "server.metrics";
+    public bool Started { get; private set; }
+    public bool Stopped { get; private set; }
+
+    public void OnStart(IApp app) { Started = true; }
+    public void OnStop(IApp app) { Stopped = true; }
 }
 
 [Test]
-void HeadlessApiServerRunsAsFirstClassIAppWithoutUiHost() {
+void PureApiServerRunsAsFirstClassIAppWithZeroUiDependencies() {
     var bridge = new InMemoryHttpServerBridge();
     IApp app = ServerHost.CreateApp(
         "zorb-api",
@@ -21,7 +22,7 @@ void HeadlessApiServerRunsAsFirstClassIAppWithoutUiHost() {
 
     Assert.Equal("server", app.PlatformName);
     Assert.Equal(AppState.Created, app.State);
-    Assert.True(app.Host == null);
+    Assert.Equal(0, app.ListFeatureIds().Count);
     Assert.False(bridge.IsListening);
 
     app.Start();
@@ -40,22 +41,19 @@ void HeadlessApiServerRunsAsFirstClassIAppWithoutUiHost() {
 }
 
 [Test]
-void ServerAppCanOptionallyAttachUiHostForServerSideRendering() {
+void ServerAppComposesOptionalFeaturesViaAppBuilder() {
     var bridge = new InMemoryHttpServerBridge();
-    IApp app = AppBuilder.Create("zorb-ssr")
+    var metrics = new ServerMetricsFeature();
+    IApp app = AppBuilder.Create("zorb-worker")
         .UsePlatform(ServerHost.CreatePlatform(bridge))
-        .UseRenderConfig(RenderConfig.ForMode(RenderMode.Headless))
-        .UseRoot(new ServerBanner())
+        .UseFeature(metrics)
         .Build();
 
     app.Start();
-    var host = app.Host;
-    Assert.True(host != null);
-    if (host != null) {
-        Assert.Equal("server-headless", host.ActiveBackendId);
-    }
+    Assert.True(metrics.Started);
     Assert.True(bridge.IsListening);
 
     app.Stop();
+    Assert.True(metrics.Stopped);
     Assert.False(bridge.IsListening);
 }

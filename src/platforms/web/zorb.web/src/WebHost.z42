@@ -3,11 +3,12 @@ namespace Zorb.Web;
 using Zorb.Core;
 using Zorb.UI;
 using Zorb.Render;
+using Zorb.Html;
 using Zorb.App;
 
-/// IPlatformAdapter implementation for the Web / WASM target.
-/// Registers DOM ("web-dom"), Graphics ("web-canvas"), and SSR ("ssr-html") backends.
-public sealed class WebPlatformAdapter : IPlatformAdapter {
+/// IRenderPlatform implementation for the Web / WASM target.
+/// Registers DOM ("web-dom"), Graphics ("web-canvas"), and HTML SSR ("ssr-html") backends.
+public sealed class WebPlatformAdapter : IRenderPlatform {
     readonly IDomBridge? _domBridge;
     readonly ICanvas2DBridge? _canvasBridge;
     readonly ILayoutEngine? _layoutEngine;
@@ -41,17 +42,18 @@ public sealed class WebPlatformAdapter : IPlatformAdapter {
         registry.Register(() => new HtmlSsrRenderBackend("ssr-html", 40));
     }
 
+    public void OnBuild(IAppBuilder builder) { }
     public void OnStart(IApp app) { }
     public void OnStop() { }
 }
 
-/// Browser / WASM host bootstrapper returning opaque interfaces (IRendererRegistry / IUiHost / IPlatformAdapter).
+/// Browser / WASM host bootstrapper returning opaque interfaces (IRenderPlatform / IRendererRegistry / IUiHost).
 public static class WebHost {
     public static string DomBackendId => "web-dom";
     public static string CanvasBackendId => "web-canvas";
     public static string SsrBackendId => "ssr-html";
 
-    public static IPlatformAdapter CreatePlatform(
+    public static IRenderPlatform CreatePlatform(
         IDomBridge? domBridge = null,
         ICanvas2DBridge? canvasBridge = null,
         ILayoutEngine? layoutEngine = null,

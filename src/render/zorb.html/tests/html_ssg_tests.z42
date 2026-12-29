@@ -1,0 +1,98 @@
+using Std.Collections;
+using Std.Harness;
+using Zorb.Core;
+using Zorb.UI;
+using Zorb.App;
+using Zorb.Render;
+using Zorb.Html;
+
+class StaticDemoPage : IComponent {
+    public UiNode Build(IBuildContext ctx) {
+        return Ui.Heading("z42 Official", 1);
+    }
+}
+
+[Test]
+void HtmlSsrRenderBackendEscapesAndRendersSemanticHtml() {
+    IHtmlRenderer ssr = new HtmlSsrRenderBackend();
+    var page = Ui.Column(
+        Ui.Heading("z42 <lang>", 1),
+        Ui.Link("Playground", "/playground"),
+        Ui.Code("Console.WriteLine(\"Hi\");", "z42")
+    );
+
+    string html = ssr.RenderToString(page);
+    Assert.True(html.Contains("<h1 data-zorb-path=\"0.0\">z42 &lt;lang&gt;</h1>"));
+    Assert.True(html.Contains("<a data-zorb-path=\"0.1\" href=\"/playground\">Playground</a>"));
+    Assert.True(html.Contains("<pre data-zorb-path=\"0.2\" data-lang=\"z42\"><code>Console.WriteLine(\"Hi\");</code></pre>"));
+}
+
+[Test]
+void HtmlSsrRendersSemanticLandmarksVectorsAndCleanSsgWithoutPaths() {
+    IHtmlRenderer ssr = new HtmlSsrRenderBackend("ssr-clean", 40, false);
+    var icon = new VectorGraphic("0 0 24 24", "none")
+        .WithStroke("currentColor", "2", "round", "round")
+        .AddCircle(12.0, 12.0, 4.2)
+        .AddPath("M12 2v2");
+
+    var page = Ui.Fragment(
+        Ui.Header(
+            Ui.LinkNodes("#top", Ui.Plain("z"), Ui.Span("42").WithClass("dot")).WithClass("brand")
+        ).WithClass("nav"),
+        Ui.Main(
+            Ui.Section(
+                Ui.HeadingNodes(1, Ui.Plain("Hello "), Ui.Span("z42").WithClass("grad")),
+                Ui.ParagraphNodes(Ui.Plain("Built with "), Ui.InlineCode("zorb"), Ui.Plain(".")),
+                Ui.Icon(icon).WithClass("sun")
+            ).WithId("hero")
+        )
+    );
+
+    string html = ssr.RenderToString(page);
+    Assert.False(html.Contains("data-zorb-path"));
+    Assert.True(html.Contains("<header class=\"nav\"><a href=\"#top\" class=\"brand\">z<span class=\"dot\">42</span></a></header>"));
+    Assert.True(html.Contains("<section id=\"hero\"><h1>Hello <span class=\"grad\">z42</span></h1>"));
+    Assert.True(html.Contains("<p>Built with <code>zorb</code>.</p>"));
+    Assert.True(html.Contains("<svg class=\"sun\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"4.2\"/><path d=\"M12 2v2\"/></svg>"));
+}
+
+[Test]
+void PureStaticSiteAppExportsHtmlWithoutWebBrowserDependency() {
+    var builder = AppBuilder.Create("z42-site");
+    UiApp.UseUi(
+        builder,
+        new StaticDemoPage(),
+        HtmlHost.CreateStaticPlatform(false),
+        RenderConfig.ForMode(RenderMode.Ssr));
+    IApp app = builder.Build();
+    app.Start();
+
+    var doc = new HtmlDocument("z42", "Systems language")
+        .WithBodyId("top")
+        .WithoutRootWrapper()
+        .WithoutHydrationPaths()
+        .AddHeadInlineScript("document.documentElement.className+=' js';")
+        .AddMetaProperty("og:type", "website")
+        .AddLink("icon", "./logo/web/favicon.svg", "image/svg+xml")
+        .AddStylesheet("./styles.css")
+        .AddDeferredScript("./script.js");
+
+    string html = doc.RenderApp(app, null);
+    Assert.True(html.Contains("<body id=\"top\">"));
+    Assert.False(html.Contains("zorb-root"));
+    Assert.False(html.Contains("data-zorb-path"));
+    Assert.True(html.Contains("<meta property=\"og:type\" content=\"website\" />"));
+    Assert.True(html.Contains("<link rel=\"icon\" href=\"./logo/web/favicon.svg\" type=\"image/svg+xml\" />"));
+    Assert.True(html.Contains("<script src=\"./script.js\" defer></script>"));
+    Assert.True(html.Contains("<h1>z42 Official</h1>"));
+
+    IStaticSiteExporter exporter = new StaticSiteExporter();
+    var assets = new List<StaticAsset>();
+    assets.Add(new StaticAsset("styles.css", "body{margin:0;}"));
+    assets.Add(new StaticAsset(".nojekyll", ""));
+    var result = exporter.Export("artifacts/test-ssg-out", app, doc, assets);
+    Assert.Equal(3, result.WrittenFiles.Count);
+    Assert.True(result.TotalBytes > html.Length);
+
+    app.Stop();
+}

@@ -3,8 +3,8 @@ namespace Zorb.Desktop;
 using Zorb.Render;
 using Zorb.App;
 
-/// IPlatformAdapter implementation for Desktop targets (macOS, Windows, Linux).
-public sealed class DesktopPlatformAdapter : IPlatformAdapter {
+/// IRenderPlatform implementation for Desktop targets (macOS, Windows, Linux).
+public sealed class DesktopPlatformAdapter : IRenderPlatform {
     readonly IDesktopGraphicsBridge? _graphicsBridge;
 
     public string PlatformName => "desktop";
@@ -21,13 +21,14 @@ public sealed class DesktopPlatformAdapter : IPlatformAdapter {
         registry.Register(() => new HeadlessRenderBackend("desktop-headless", 10));
     }
 
+    public void OnBuild(IAppBuilder builder) { }
     public void OnStart(IApp app) { }
     public void OnStop() { }
 }
 
 /// Desktop platform bootstrapper.
 public static class DesktopHost {
-    public static IPlatformAdapter CreatePlatform(IDesktopGraphicsBridge? graphicsBridge = null) {
+    public static IRenderPlatform CreatePlatform(IDesktopGraphicsBridge? graphicsBridge = null) {
         return new DesktopPlatformAdapter(graphicsBridge);
     }
 }

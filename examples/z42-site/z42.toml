@@ -2,12 +2,12 @@
 name        = "z42-site"
 version     = "0.1.0"
 kind        = "exe"
-description = "Official z42 language homepage built 100% in z42 with zorb declarative UI, pluggable render backends, and static site export."
+description = "Official z42 language homepage built 100% in z42 using the zorb 'site' archetype (pure SSG via zorb.html, zero browser runtime dependency)."
 license     = "MIT"
 
 [dependencies]
 "zorb.core"   = { path = "../../src/core/zorb.core" }
-"zorb.ui"     = { path = "../../src/core/zorb.ui" }
-"zorb.render" = { path = "../../src/render/zorb.render" }
 "zorb.app"    = { path = "../../src/app/zorb.app" }
-"zorb.web"    = { path = "../../src/platforms/web/zorb.web" }
+"zorb.ui"     = { path = "../../src/ui/zorb.ui" }
+"zorb.render" = { path = "../../src/render/zorb.render" }
+"zorb.html"   = { path = "../../src/render/zorb.html" }

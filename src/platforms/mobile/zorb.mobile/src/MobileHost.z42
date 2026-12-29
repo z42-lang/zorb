@@ -3,8 +3,8 @@ namespace Zorb.Mobile;
 using Zorb.Render;
 using Zorb.App;
 
-/// IPlatformAdapter implementation for Mobile targets (iOS, Android).
-public sealed class MobilePlatformAdapter : IPlatformAdapter {
+/// IRenderPlatform implementation for Mobile targets (iOS, Android).
+public sealed class MobilePlatformAdapter : IRenderPlatform {
     readonly IMobileSurfaceBridge? _surfaceBridge;
 
     public string PlatformName => "mobile";
@@ -21,13 +21,14 @@ public sealed class MobilePlatformAdapter : IPlatformAdapter {
         registry.Register(() => new HeadlessRenderBackend("mobile-headless", 10));
     }
 
+    public void OnBuild(IAppBuilder builder) { }
     public void OnStart(IApp app) { }
     public void OnStop() { }
 }
 
 /// Mobile platform bootstrapper.
 public static class MobileHost {
-    public static IPlatformAdapter CreatePlatform(IMobileSurfaceBridge? surfaceBridge = null) {
+    public static IRenderPlatform CreatePlatform(IMobileSurfaceBridge? surfaceBridge = null) {
         return new MobilePlatformAdapter(surfaceBridge);
     }
 }
