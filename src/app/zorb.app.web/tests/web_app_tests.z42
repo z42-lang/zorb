@@ -96,3 +96,33 @@ void WebAppResolvesRenderModeFromConfigurationAndSiteAppExportsCleanSsg() {
     Assert.Equal(2, res.WrittenFiles.Count);
     Assert.True(res.TotalBytes > 100);
 }
+
+class WebBridgeProbe {
+    public string Popped = "";
+    public string Received = "";
+}
+
+[Test]
+void WebHistoryWasmInteropAndViewportWindowWork() {
+    var probe = new WebBridgeProbe();
+    var history = new InMemoryBrowserHistoryBridge("/");
+    history.OnPopState(p => { probe.Popped = p; });
+    history.PushState("/playground");
+    Assert.Equal("/playground", history.CurrentPath);
+    Assert.True(history.Back());
+    Assert.Equal("/", probe.Popped);
+
+    var wasm = new InMemoryWasmInteropBridge();
+    wasm.OnHostMessage("eval", msg => { probe.Received = msg; });
+    wasm.PostHostMessage("dom", "mount");
+    wasm.SimulateIncoming("eval", "Console.WriteLine(42);");
+    Assert.Equal(1, wasm.SentMessages.Count);
+    Assert.Equal("Console.WriteLine(42);", probe.Received);
+
+    var app = WebApp.CreateBuilder("win-web")
+        .UseRoot(new WebCounterComponent(new Signal<int>(0)))
+        .Build();
+    app.Start();
+    Assert.True(app.ViewportWindow != null);
+    app.Stop();
+}

@@ -1,0 +1,21 @@
+using Std.Harness;
+using Zorb.Rpc;
+
+[Test]
+void RpcDispatcherAndInMemoryTransportRoundTripRequestsAndErrors() {
+    IRpcDispatcher dispatcher = new RpcDispatcher();
+    dispatcher.Register("Greeter", "Hello", req => RpcResponse.Ok($"Hello, {req.Payload}!"));
+
+    Assert.True(dispatcher.HasHandler("Greeter", "Hello"));
+    Assert.False(dispatcher.HasHandler("Greeter", "Missing"));
+
+    IRpcTransport transport = new InMemoryRpcTransport(dispatcher);
+    var okRes = transport.Send(new RpcRequest("Greeter", "Hello", "zorb"));
+    Assert.True(okRes.IsOk);
+    Assert.Equal(RpcStatusCode.Ok, okRes.Status);
+    Assert.Equal("Hello, zorb!", okRes.Payload);
+
+    var missingRes = transport.Send(new RpcRequest("Greeter", "Missing", ""));
+    Assert.False(missingRes.IsOk);
+    Assert.Equal(RpcStatusCode.NotFound, missingRes.Status);
+}

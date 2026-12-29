@@ -2,21 +2,9 @@ namespace Zorb.App.Client;
 
 using Std.Collections;
 using Zorb.UI;
+using Zorb.Window;
 using Zorb.Render;
 using Zorb.Render.Graphics;
-
-/// OS windowing contract implemented under src/platforms/desktop/ (Rust/C ABI).
-public interface IClientWindowBridge {
-    void SetTitle(string title);
-    void Resize(double width, double height);
-    void Close();
-}
-
-/// Mobile lifecycle contract implemented under src/platforms/mobile/ (Swift/Kotlin).
-public interface IClientLifecycleBridge {
-    void OnResume();
-    void OnPause();
-}
 
 /// Internal IAppFeature binding IUiHost lifecycle to IApp.
 internal sealed class ClientUiHostFeature : IAppFeature {
@@ -31,51 +19,47 @@ internal sealed class ClientUiHostFeature : IAppFeature {
     public void OnStop(IApp app) => Host.Dispose();
 }
 
-/// Platform adapter for Desktop / Mobile client apps (zero Web / HTML dependency).
+/// Platform adapter for Desktop / Mobile client apps driven by Zorb.Window IEventLoop & IWindowManager.
 public sealed class ClientPlatformAdapter : IPlatformAdapter {
-    readonly IClientWindowBridge? _windowBridge;
-    readonly IClientLifecycleBridge? _lifecycleBridge;
+    readonly IEventLoop _eventLoop;
+    readonly WindowDescriptor _windowDescriptor;
 
     public string PlatformName { get; }
+    public IWindow? PrimaryWindow { get; private set; }
 
     public ClientPlatformAdapter(
         string platformName,
-        IClientWindowBridge? windowBridge = null,
-        IClientLifecycleBridge? lifecycleBridge = null) {
+        IEventLoop eventLoop,
+        WindowDescriptor windowDescriptor) {
         PlatformName = platformName;
-        _windowBridge = windowBridge;
-        _lifecycleBridge = lifecycleBridge;
+        _eventLoop = eventLoop;
+        _windowDescriptor = windowDescriptor;
+        PrimaryWindow = null;
     }
 
     public void OnBuild(IAppBuilder builder) { }
 
     public void OnStart(IApp app) {
-        var win = _windowBridge;
-        if (win != null) {
-            win.SetTitle(app.Config.AppName);
-        }
-        var life = _lifecycleBridge;
-        if (life != null) {
-            life.OnResume();
-        }
+        PrimaryWindow = _eventLoop.WindowManager.CreateWindow(_windowDescriptor);
+        _eventLoop.PollOnce();
     }
 
     public void OnStop() {
-        var life = _lifecycleBridge;
-        if (life != null) {
-            life.OnPause();
-        }
-        var win = _windowBridge;
-        if (win != null) {
-            win.Close();
-        }
+        _eventLoop.WindowManager.CloseAll();
+        _eventLoop.PollOnce();
+        _eventLoop.RequestExit();
     }
 }
 
-/// First-class Desktop / Mobile client application implementing IApp.
+/// First-class Desktop / Mobile client application implementing IApp, composed with Zorb.Window and Zorb.Render.Graphics.
 public sealed class ClientApp : IApp {
     readonly IApp _inner;
+    readonly ClientPlatformAdapter _platform;
+
     public IUiHost Host { get; }
+    public IEventLoop EventLoop { get; }
+    public IWindowManager WindowManager => EventLoop.WindowManager;
+    public IWindow? PrimaryWindow => _platform.PrimaryWindow;
 
     public AppConfig Config => _inner.Config;
     public IConfiguration Configuration => _inner.Configuration;
@@ -83,9 +67,11 @@ public sealed class ClientApp : IApp {
     public AppState State => _inner.State;
     public string PlatformName => _inner.PlatformName;
 
-    internal ClientApp(IApp inner, IUiHost host) {
+    internal ClientApp(IApp inner, IUiHost host, IEventLoop eventLoop, ClientPlatformAdapter platform) {
         _inner = inner;
         Host = host;
+        EventLoop = eventLoop;
+        _platform = platform;
     }
 
     public void Start() => _inner.Start();
@@ -95,17 +81,17 @@ public sealed class ClientApp : IApp {
     public void SwitchRenderer(RenderConfig newConfig) => Host.SwitchBackend(newConfig);
 }
 
-/// Fluent builder shared by DesktopApp and MobileApp, using the same unified IGraphicsContext pipeline as WebApp.
+/// Fluent builder shared by DesktopApp and MobileApp, uniting Zorb.Window and Zorb.Render.Graphics.
 public sealed class ClientAppBuilder {
     readonly IAppBuilder _inner;
     readonly string _platformName;
     IComponent? _root;
     RenderConfig? _renderConfig;
+    IEventLoop? _eventLoop;
+    WindowDescriptor? _windowDescriptor;
     IGraphicsContext? _graphicsContext;
     ILayoutEngine? _layoutEngine;
     ISceneBuilder? _sceneBuilder;
-    IClientWindowBridge? _windowBridge;
-    IClientLifecycleBridge? _lifecycleBridge;
     IUiDiffer? _differ;
 
     public AppConfig Config => _inner.Config;
@@ -117,11 +103,11 @@ public sealed class ClientAppBuilder {
         _platformName = platformName;
         _root = null;
         _renderConfig = null;
+        _eventLoop = null;
+        _windowDescriptor = null;
         _graphicsContext = null;
         _layoutEngine = null;
         _sceneBuilder = null;
-        _windowBridge = null;
-        _lifecycleBridge = null;
         _differ = null;
     }
 
@@ -140,6 +126,16 @@ public sealed class ClientAppBuilder {
         return this;
     }
 
+    public ClientAppBuilder UseEventLoop(IEventLoop eventLoop) {
+        _eventLoop = eventLoop;
+        return this;
+    }
+
+    public ClientAppBuilder UseWindowDescriptor(WindowDescriptor descriptor) {
+        _windowDescriptor = descriptor;
+        return this;
+    }
+
     public ClientAppBuilder UseGraphicsContext(IGraphicsContext graphicsContext) {
         _graphicsContext = graphicsContext;
         return this;
@@ -152,16 +148,6 @@ public sealed class ClientAppBuilder {
 
     public ClientAppBuilder UseSceneBuilder(ISceneBuilder sceneBuilder) {
         _sceneBuilder = sceneBuilder;
-        return this;
-    }
-
-    public ClientAppBuilder UseWindowBridge(IClientWindowBridge windowBridge) {
-        _windowBridge = windowBridge;
-        return this;
-    }
-
-    public ClientAppBuilder UseLifecycleBridge(IClientLifecycleBridge lifecycleBridge) {
-        _lifecycleBridge = lifecycleBridge;
         return this;
     }
 
@@ -198,9 +184,14 @@ public sealed class ClientAppBuilder {
                 _inner.Configuration.Get("render.backend"));
 
         IUiHost host = UiHost.Create(root, registry, effectiveConfig, _differ);
-        _inner.UsePlatform(new ClientPlatformAdapter(_platformName, _windowBridge, _lifecycleBridge));
+        IEventLoop loop = _eventLoop != null ? _eventLoop : new InMemoryEventLoop();
+        var desc = _windowDescriptor != null
+            ? _windowDescriptor
+            : new WindowDescriptor(_inner.Config.AppName, effectiveConfig.ViewportWidth, effectiveConfig.ViewportHeight, effectiveConfig.DevicePixelRatio);
+        var adapter = new ClientPlatformAdapter(_platformName, loop, desc);
+        _inner.UsePlatform(adapter);
         _inner.UseFeature(new ClientUiHostFeature(host));
-        return new ClientApp(_inner.Build(), host);
+        return new ClientApp(_inner.Build(), host, loop, adapter);
     }
 }
 

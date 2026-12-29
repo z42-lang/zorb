@@ -1,0 +1,125 @@
+namespace Zorb.Core;
+
+using Std.Collections;
+using Std.IO;
+
+/// Monotonic & wall-clock time source abstraction (enables deterministic animation and scheduling tests).
+public interface IClock {
+    /// Monotonic elapsed milliseconds since clock creation / process start.
+    double NowMilliseconds { get; }
+}
+
+/// Deterministic controllable clock for unit tests and simulation.
+public sealed class FakeClock : IClock {
+    double _nowMs;
+
+    public double NowMilliseconds => _nowMs;
+
+    public FakeClock(double initialMs = 0.0) {
+        _nowMs = initialMs;
+    }
+
+    public void Advance(double deltaMs) {
+        _nowMs = _nowMs + deltaMs;
+    }
+}
+
+/// Platform-agnostic work scheduler abstraction (immediate, microtask, event loop, or thread pool).
+public interface IScheduler {
+    void Schedule(Action work);
+}
+
+/// Synchronous scheduler executing work immediately on the caller's stack.
+public sealed class ImmediateScheduler : IScheduler {
+    public void Schedule(Action work) {
+        work();
+    }
+}
+
+/// Structured log severity level shared across all zorb layers.
+public enum LogLevel {
+    Trace,
+    Debug,
+    Info,
+    Warn,
+    Error
+}
+
+/// Single structured log record captured by ILogger implementations.
+public sealed class LogEntry {
+    public LogLevel Level { get; }
+    public string Category { get; }
+    public string Message { get; }
+
+    public LogEntry(LogLevel level, string category, string message) {
+        Level = level;
+        Category = category;
+        Message = message;
+    }
+}
+
+/// Zero-dependency structured logging contract usable from Core, UI, Render, Window, and App layers.
+public interface ILogger {
+    void Log(LogLevel level, string category, string message);
+    void Info(string category, string message);
+    void Warn(string category, string message);
+    void Error(string category, string message);
+}
+
+/// In-memory logger for deterministic assertions in tests.
+public sealed class InMemoryLogger : ILogger {
+    public List<LogEntry> Entries { get; }
+
+    public InMemoryLogger() {
+        Entries = new List<LogEntry>();
+    }
+
+    public void Log(LogLevel level, string category, string message) {
+        Entries.Add(new LogEntry(level, category, message));
+    }
+
+    public void Info(string category, string message) => Log(LogLevel.Info, category, message);
+    public void Warn(string category, string message) => Log(LogLevel.Warn, category, message);
+    public void Error(string category, string message) => Log(LogLevel.Error, category, message);
+}
+
+/// Standard-output logger for CLI, Server, and Worker apps.
+public sealed class ConsoleLogger : ILogger {
+    public void Log(LogLevel level, string category, string message) {
+        Console.WriteLine($"[{level}] [{category}] {message}");
+    }
+
+    public void Info(string category, string message) => Log(LogLevel.Info, category, message);
+    public void Warn(string category, string message) => Log(LogLevel.Warn, category, message);
+    public void Error(string category, string message) => Log(LogLevel.Error, category, message);
+}
+
+/// Topic-based decoupled publish/subscribe event bus returning ISubscription handles.
+public interface IEventBus {
+    ISubscription Subscribe(string topic, Action<string> handler);
+    int Publish(string topic, string payload);
+}
+
+/// Default in-memory IEventBus implementation backed by MulticastAction<string>.
+public sealed class InMemoryEventBus : IEventBus {
+    readonly Dictionary<string, MulticastAction<string>> _topics = new Dictionary<string, MulticastAction<string>>();
+
+    public ISubscription Subscribe(string topic, Action<string> handler) {
+        if (!_topics.ContainsKey(topic)) {
+            _topics[topic] = new MulticastAction<string>();
+        }
+        var bus = _topics[topic];
+        var token = bus.Subscribe(handler);
+        return new CallbackSubscription(() => token.Dispose());
+    }
+
+    public int Publish(string topic, string payload) {
+        if (!_topics.ContainsKey(topic)) {
+            return 0;
+        }
+        var bus = _topics[topic];
+        int count = bus.Count();
+        bus.Invoke(payload);
+        return count;
+    }
+}

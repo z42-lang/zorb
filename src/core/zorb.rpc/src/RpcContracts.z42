@@ -1,0 +1,119 @@
+namespace Zorb.Rpc;
+
+using Std.Collections;
+
+/// Standard transport-independent RPC call outcome code.
+public enum RpcStatusCode {
+    Ok,
+    InvalidRequest,
+    NotFound,
+    Unauthorized,
+    InternalError,
+    Unavailable
+}
+
+/// Transport-agnostic RPC request envelope.
+public sealed class RpcRequest {
+    public string Service { get; }
+    public string Method { get; }
+    public string Payload { get; }
+    public Dictionary<string, string> Metadata { get; }
+
+    public RpcRequest(string service, string method, string payload = "") {
+        Service = service;
+        Method = method;
+        Payload = payload;
+        Metadata = new Dictionary<string, string>();
+    }
+
+    public string QualifiedName => $"{Service}.{Method}";
+}
+
+/// Transport-agnostic RPC response envelope.
+public sealed class RpcResponse {
+    public RpcStatusCode Status { get; }
+    public string Payload { get; }
+    public string? ErrorMessage { get; }
+
+    public RpcResponse(RpcStatusCode status, string payload = "", string? errorMessage = null) {
+        Status = status;
+        Payload = payload;
+        ErrorMessage = errorMessage;
+    }
+
+    public bool IsOk => Status == RpcStatusCode.Ok;
+
+    public static RpcResponse Ok(string payload = "") =>
+        new RpcResponse(RpcStatusCode.Ok, payload, null);
+
+    public static RpcResponse Error(RpcStatusCode status, string message) =>
+        new RpcResponse(status, "", message);
+}
+
+/// Payload codec contract (e.g. JSON, MessagePack, Protobuf, custom binary).
+public interface IRpcCodec {
+    string ContentType { get; }
+    string Encode(string rawPayload);
+    string Decode(string wirePayload);
+}
+
+/// Pass-through UTF-8 / JSON text codec.
+public sealed class JsonTextRpcCodec : IRpcCodec {
+    public string ContentType => "application/json; charset=utf-8";
+    public string Encode(string rawPayload) => rawPayload;
+    public string Decode(string wirePayload) => wirePayload;
+}
+
+/// Client-side RPC transport contract (HTTP, WebSocket, IPC, or in-memory loopback).
+public interface IRpcTransport {
+    RpcResponse Send(RpcRequest request);
+}
+
+/// Server-side RPC method routing & invocation contract.
+public interface IRpcDispatcher {
+    IRpcDispatcher Register(string service, string method, Func<RpcRequest, RpcResponse> handler);
+    bool HasHandler(string service, string method);
+    RpcResponse Dispatch(RpcRequest request);
+}
+
+/// Default in-process RPC dispatcher mapping "Service.Method" to handlers.
+public sealed class RpcDispatcher : IRpcDispatcher {
+    readonly Dictionary<string, Func<RpcRequest, RpcResponse>> _handlers =
+        new Dictionary<string, Func<RpcRequest, RpcResponse>>();
+
+    public IRpcDispatcher Register(string service, string method, Func<RpcRequest, RpcResponse> handler) {
+        _handlers[$"{service}.{method}"] = handler;
+        return this;
+    }
+
+    public bool HasHandler(string service, string method) =>
+        _handlers.ContainsKey($"{service}.{method}");
+
+    public RpcResponse Dispatch(RpcRequest request) {
+        string key = request.QualifiedName;
+        if (!_handlers.ContainsKey(key)) {
+            return RpcResponse.Error(RpcStatusCode.NotFound, $"Unknown RPC method '{key}'.");
+        }
+        var handler = _handlers[key];
+        return handler(request);
+    }
+}
+
+/// Deterministic in-memory RPC transport routing client calls directly into an IRpcDispatcher.
+public sealed class InMemoryRpcTransport : IRpcTransport {
+    readonly IRpcDispatcher _dispatcher;
+    readonly IRpcCodec _codec;
+
+    public IRpcCodec Codec => _codec;
+
+    public InMemoryRpcTransport(IRpcDispatcher dispatcher, IRpcCodec? codec = null) {
+        _dispatcher = dispatcher;
+        _codec = codec != null ? codec : new JsonTextRpcCodec();
+    }
+
+    public RpcResponse Send(RpcRequest request) {
+        string encoded = _codec.Encode(request.Payload);
+        var wireReq = new RpcRequest(request.Service, request.Method, _codec.Decode(encoded));
+        return _dispatcher.Dispatch(wireReq);
+    }
+}

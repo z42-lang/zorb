@@ -2,6 +2,7 @@ namespace Zorb.App.Web;
 
 using Std.Collections;
 using Zorb.UI;
+using Zorb.Window;
 using Zorb.Render;
 using Zorb.Render.Html;
 using Zorb.Render.Graphics;
@@ -19,23 +20,43 @@ internal sealed class WebUiHostFeature : IAppFeature {
     public void OnStop(IApp app) => Host.Dispose();
 }
 
-/// Platform adapter for interactive Web & Static Site apps.
+/// Platform adapter for interactive Web & Static Site apps managing the viewport window & event loop.
 public sealed class WebPlatformAdapter : IPlatformAdapter {
-    public string PlatformName { get; }
+    readonly IEventLoop _eventLoop;
+    readonly WindowDescriptor _descriptor;
 
-    public WebPlatformAdapter(string platformName = "web") {
+    public string PlatformName { get; }
+    public IWindow? ViewportWindow { get; private set; }
+
+    public WebPlatformAdapter(IEventLoop eventLoop, WindowDescriptor descriptor, string platformName = "web") {
+        _eventLoop = eventLoop;
+        _descriptor = descriptor;
         PlatformName = platformName;
+        ViewportWindow = null;
     }
 
     public void OnBuild(IAppBuilder builder) { }
-    public void OnStart(IApp app) { }
-    public void OnStop() { }
+
+    public void OnStart(IApp app) {
+        ViewportWindow = _eventLoop.WindowManager.CreateWindow(_descriptor);
+        _eventLoop.PollOnce();
+    }
+
+    public void OnStop() {
+        _eventLoop.WindowManager.CloseAll();
+        _eventLoop.PollOnce();
+        _eventLoop.RequestExit();
+    }
 }
 
-/// First-class Web application implementing IApp with runtime DOM / Graphics (Canvas2D or WebGPU) / HTML switching.
+/// First-class Web application implementing IApp with unified IEventLoop/IWindow and runtime DOM / Graphics / HTML switching.
 public sealed class WebApp : IApp {
     readonly IApp _inner;
+    readonly WebPlatformAdapter _platform;
+
     public IUiHost Host { get; }
+    public IEventLoop EventLoop { get; }
+    public IWindow? ViewportWindow => _platform.ViewportWindow;
 
     public static string DomBackendId => "dom";
     public static string GraphicsBackendId => "graphics";
@@ -47,9 +68,11 @@ public sealed class WebApp : IApp {
     public AppState State => _inner.State;
     public string PlatformName => _inner.PlatformName;
 
-    internal WebApp(IApp inner, IUiHost host) {
+    internal WebApp(IApp inner, IUiHost host, IEventLoop eventLoop, WebPlatformAdapter platform) {
         _inner = inner;
         Host = host;
+        EventLoop = eventLoop;
+        _platform = platform;
     }
 
     public static WebAppBuilder CreateBuilder(string name) => new WebAppBuilder(name);
@@ -77,11 +100,13 @@ public sealed class WebApp : IApp {
     }
 }
 
-/// Fluent builder for assembling a WebApp (DOM + unified GPU/Canvas Graphics + HTML SSR/SSG).
+/// Fluent builder for assembling a WebApp (IEventLoop/IWindow + DOM + unified GPU/Canvas Graphics + HTML SSR/SSG).
 public sealed class WebAppBuilder {
     readonly IAppBuilder _inner;
     IComponent? _root;
     RenderConfig? _renderConfig;
+    IEventLoop? _eventLoop;
+    WindowDescriptor? _windowDescriptor;
     IDomBridge? _domBridge;
     IGraphicsContext? _graphicsContext;
     ILayoutEngine? _layoutEngine;
@@ -98,6 +123,8 @@ public sealed class WebAppBuilder {
         _inner = AppBuilder.Create(name);
         _root = null;
         _renderConfig = null;
+        _eventLoop = null;
+        _windowDescriptor = null;
         _domBridge = null;
         _graphicsContext = null;
         _layoutEngine = null;
@@ -119,6 +146,16 @@ public sealed class WebAppBuilder {
 
     public WebAppBuilder UseRenderConfig(RenderConfig config) {
         _renderConfig = config;
+        return this;
+    }
+
+    public WebAppBuilder UseEventLoop(IEventLoop eventLoop) {
+        _eventLoop = eventLoop;
+        return this;
+    }
+
+    public WebAppBuilder UseWindowDescriptor(WindowDescriptor descriptor) {
+        _windowDescriptor = descriptor;
         return this;
     }
 
@@ -165,9 +202,14 @@ public sealed class WebAppBuilder {
         var registry = BuildRegistry();
         var effectiveConfig = ResolveRenderConfig();
         IUiHost host = UiHost.Create(root, registry, effectiveConfig, _differ);
-        _inner.UsePlatform(new WebPlatformAdapter(_platformName));
+        IEventLoop loop = _eventLoop != null ? _eventLoop : new InMemoryEventLoop();
+        var desc = _windowDescriptor != null
+            ? _windowDescriptor
+            : new WindowDescriptor(_inner.Config.AppName, effectiveConfig.ViewportWidth, effectiveConfig.ViewportHeight, effectiveConfig.DevicePixelRatio);
+        var platform = new WebPlatformAdapter(loop, desc, _platformName);
+        _inner.UsePlatform(platform);
         _inner.UseFeature(new WebUiHostFeature(host));
-        return new WebApp(_inner.Build(), host);
+        return new WebApp(_inner.Build(), host, loop, platform);
     }
 
     IRendererRegistry BuildRegistry() {

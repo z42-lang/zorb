@@ -1,0 +1,217 @@
+namespace Zorb.Window;
+
+using Std.Collections;
+using Zorb.Core;
+
+/// Deterministic in-memory IWindow for headless execution, unit tests, and cross-platform simulation.
+public sealed class InMemoryWindow : IWindow {
+    readonly Action<WindowMessage> _enqueue;
+    readonly MulticastAction<WindowMessage> _handlers = new MulticastAction<WindowMessage>();
+
+    public string Id { get; }
+    public string Title { get; private set; }
+    public double Width { get; private set; }
+    public double Height { get; private set; }
+    public double ScaleFactor { get; private set; }
+    public WindowState State { get; private set; }
+    public bool IsFocused { get; private set; }
+    public SafeAreaInsets SafeArea { get; set; }
+    public int RedrawRequests { get; private set; }
+
+    public InMemoryWindow(string id, WindowDescriptor descriptor, Action<WindowMessage> enqueue) {
+        Id = id;
+        Title = descriptor.Title;
+        Width = descriptor.Width;
+        Height = descriptor.Height;
+        ScaleFactor = descriptor.ScaleFactor;
+        State = descriptor.Visible ? WindowState.Normal : WindowState.Hidden;
+        IsFocused = descriptor.Visible;
+        SafeArea = SafeAreaInsets.Zero;
+        RedrawRequests = 0;
+        _enqueue = enqueue;
+    }
+
+    public void SetTitle(string title) {
+        Title = title;
+    }
+
+    public void Resize(double width, double height) {
+        Width = width;
+        Height = height;
+        _enqueue(WindowMessage.Resized(Id, width, height, ScaleFactor));
+    }
+
+    public void SetScaleFactor(double scaleFactor) {
+        ScaleFactor = scaleFactor;
+        _enqueue(WindowMessage.ScaleChanged(Id, scaleFactor));
+    }
+
+    public void SetState(WindowState state) {
+        State = state;
+        if (state == WindowState.Minimized) {
+            _enqueue(WindowMessage.Simple(Id, WindowMessageKind.Minimized));
+        } else if (state == WindowState.Maximized) {
+            _enqueue(WindowMessage.Simple(Id, WindowMessageKind.Maximized));
+        } else if (state == WindowState.Normal) {
+            _enqueue(WindowMessage.Simple(Id, WindowMessageKind.Restored));
+        }
+    }
+
+    public void Focus() {
+        IsFocused = true;
+        _enqueue(WindowMessage.Simple(Id, WindowMessageKind.Focused));
+    }
+
+    public void Blur() {
+        IsFocused = false;
+        _enqueue(WindowMessage.Simple(Id, WindowMessageKind.Blurred));
+    }
+
+    public void RequestRedraw() {
+        RedrawRequests = RedrawRequests + 1;
+        _enqueue(WindowMessage.Simple(Id, WindowMessageKind.RedrawRequested));
+    }
+
+    public void Close() {
+        if (State == WindowState.Closed) {
+            return;
+        }
+        State = WindowState.Closed;
+        IsFocused = false;
+        _enqueue(WindowMessage.Simple(Id, WindowMessageKind.CloseRequested));
+        _enqueue(WindowMessage.Simple(Id, WindowMessageKind.Destroyed));
+    }
+
+    public ISubscription OnMessage(Action<WindowMessage> handler) {
+        var token = _handlers.Subscribe(handler);
+        return new CallbackSubscription(() => token.Dispose());
+    }
+
+    internal void Deliver(WindowMessage message) {
+        _handlers.Invoke(message);
+    }
+}
+
+/// Deterministic in-memory IWindowManager paired with InMemoryEventLoop.
+public sealed class InMemoryWindowManager : IWindowManager {
+    readonly Action<WindowMessage> _enqueue;
+    readonly List<IWindow> _windows = new List<IWindow>();
+    readonly Dictionary<string, InMemoryWindow> _byId = new Dictionary<string, InMemoryWindow>();
+    int _nextId;
+
+    public IWindow? PrimaryWindow => _windows.Count > 0 ? _windows[0] : null;
+    public List<IWindow> Windows => _windows;
+
+    public InMemoryWindowManager(Action<WindowMessage> enqueue) {
+        _enqueue = enqueue;
+        _nextId = 1;
+    }
+
+    public IWindow CreateWindow(WindowDescriptor descriptor) {
+        string id = $"win-{_nextId}";
+        _nextId = _nextId + 1;
+        var win = new InMemoryWindow(id, descriptor, _enqueue);
+        _windows.Add(win);
+        _byId[id] = win;
+        _enqueue(WindowMessage.Simple(id, WindowMessageKind.Created));
+        return win;
+    }
+
+    public IWindow? FindWindow(string windowId) {
+        if (_byId.ContainsKey(windowId)) {
+            return _byId[windowId];
+        }
+        return null;
+    }
+
+    public void CloseAll() {
+        for (int i = 0; i < _windows.Count; i++) {
+            _windows[i].Close();
+        }
+    }
+
+    internal void DeliverToWindow(WindowMessage message) {
+        if (_byId.ContainsKey(message.WindowId)) {
+            _byId[message.WindowId].Deliver(message);
+        }
+    }
+}
+
+/// Deterministic in-memory IEventLoop for tests, headless runners, and cross-platform harnesses.
+public sealed class InMemoryEventLoop : IEventLoop {
+    readonly InMemoryWindowManager _windowManager;
+    readonly List<WindowMessage> _messageQueue = new List<WindowMessage>();
+    readonly List<Action> _workQueue = new List<Action>();
+    readonly MulticastAction<WindowMessage> _globalHandlers = new MulticastAction<WindowMessage>();
+
+    public bool IsRunning { get; private set; }
+    public IWindowManager WindowManager => _windowManager;
+
+    public InMemoryEventLoop() {
+        IsRunning = false;
+        var self = this;
+        _windowManager = new InMemoryWindowManager(msg => self.EnqueueMessage(msg));
+    }
+
+    public void EnqueueMessage(WindowMessage message) {
+        _messageQueue.Add(message);
+    }
+
+    public ISubscription OnMessage(Action<WindowMessage> handler) {
+        var token = _globalHandlers.Subscribe(handler);
+        return new CallbackSubscription(() => token.Dispose());
+    }
+
+    public void Post(Action work) {
+        _workQueue.Add(work);
+    }
+
+    public int PollOnce() {
+        int processed = 0;
+        var pendingWork = TakeWork();
+        for (int i = 0; i < pendingWork.Count; i++) {
+            pendingWork[i]();
+            processed = processed + 1;
+        }
+        var pendingMsgs = TakeMessages();
+        for (int i = 0; i < pendingMsgs.Count; i++) {
+            var msg = pendingMsgs[i];
+            _windowManager.DeliverToWindow(msg);
+            _globalHandlers.Invoke(msg);
+            processed = processed + 1;
+        }
+        return processed;
+    }
+
+    public void Run() {
+        IsRunning = true;
+        while (IsRunning) {
+            int count = PollOnce();
+            if (count == 0) {
+                IsRunning = false;
+            }
+        }
+    }
+
+    public void RequestExit() {
+        IsRunning = false;
+    }
+
+    List<Action> TakeWork() {
+        var copy = new List<Action>();
+        for (int i = 0; i < _workQueue.Count; i++) {
+            copy.Add(_workQueue[i]);
+        }
+        _workQueue.Clear();
+        return copy;
+    }
+
+    List<WindowMessage> TakeMessages() {
+        var copy = new List<WindowMessage>();
+        for (int i = 0; i < _messageQueue.Count; i++) {
+            copy.Add(_messageQueue[i]);
+        }
+        _messageQueue.Clear();
+        return copy;
+    }
+}

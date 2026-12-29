@@ -1,15 +1,16 @@
 # zorb 根工作区清单
 #
-# 严格五层 12 包 DAG 依赖图（完全无环、按需组合、零跨层泄漏）：
-#   src/core/      → zorb.core (响应式原语), zorb.rpc (RPC 契约)
-#   src/ui/        → zorb.ui → zorb.core (纯声明式 UI 数据模型与组件逻辑，零渲染依赖)
-#   src/render/    → zorb.render → zorb.core, zorb.ui (纯渲染抽象、注册表与 UiHost，零 app 依赖)
+# 严格分层 13 包 DAG 依赖图（完全无环、按需组合、零跨层泄漏）：
+#   src/core/      → zorb.core (基础原语), zorb.rpc (RPC 契约)
+#   src/ui/        → zorb.ui → zorb.core (纯声明式 UI 数据模型与组件逻辑，零渲染/窗口依赖)
+#   src/window/    → zorb.window → zorb.core (跨平台窗口管理、输入消息与事件循环，零 UI/渲染/应用依赖)
+#   src/render/    → zorb.render → zorb.core, zorb.ui (纯渲染抽象、注册表与 UiHost，零 app/window 依赖)
 #                    zorb.render.html     → zorb.core, zorb.ui, zorb.render (统一 HTML/DOM 引擎 + 文档壳 + SSG)
-#                    zorb.render.graphics → zorb.core, zorb.ui, zorb.render (统一跨平台 GPU/2D 图形引擎：Canvas2D/WebGPU/Skia/WGPU/Metal/Vulkan)
-#   src/app/       → zorb.app → zorb.core (最底层应用内核：IApp / IAppBuilder / Config / DI / Router，零 UI/渲染)
-#                    zorb.app.server → zorb.core, zorb.rpc, zorb.app (服务端应用，零 UI/渲染/HTML)
-#                    zorb.app.web    → zorb.core, zorb.rpc, zorb.app, zorb.ui, zorb.render{,.html,.graphics}
-#                    zorb.app.client → zorb.core, zorb.rpc, zorb.app, zorb.ui, zorb.render{,.graphics} (Desktop & Mobile 客户端，零 HTML)
+#                    zorb.render.graphics → zorb.core, zorb.ui, zorb.render (统一跨平台 GPU/2D 图形引擎)
+#   src/app/       → zorb.app → zorb.core (最底层应用内核，零 UI/渲染/窗口)
+#                    zorb.app.server → zorb.core, zorb.rpc, zorb.app (服务端应用，零 UI/渲染/窗口/HTML)
+#                    zorb.app.web    → zorb.core, zorb.rpc, zorb.app, zorb.ui, zorb.window, zorb.render{,.html,.graphics}
+#                    zorb.app.client → zorb.core, zorb.rpc, zorb.app, zorb.ui, zorb.window, zorb.render{,.graphics} (Desktop & Mobile，零 HTML)
 #   src/platforms/ → 纯原生宿主桥接占位 (web / desktop / mobile / server)
 #   src/cli/       → zorb.templates → zorb.core; zorb.cli → zorb.core, zorb.templates
 
@@ -17,6 +18,7 @@
 members = [
     "src/core/*",
     "src/ui/*",
+    "src/window/*",
     "src/render/*",
     "src/app/*",
     "src/cli/*",
@@ -25,6 +27,7 @@ default_members = [
     "zorb.core",
     "zorb.rpc",
     "zorb.ui",
+    "zorb.window",
     "zorb.render",
     "zorb.render.html",
     "zorb.render.graphics",
@@ -44,12 +47,13 @@ cache_dir  = "${output_dir}/cache"
 "zorb.core"            = []
 "zorb.rpc"             = ["zorb.core"]
 "zorb.ui"              = ["zorb.core"]
+"zorb.window"          = ["zorb.core"]
 "zorb.render"          = ["zorb.core", "zorb.ui"]
 "zorb.render.html"     = ["zorb.core", "zorb.ui", "zorb.render"]
 "zorb.render.graphics" = ["zorb.core", "zorb.ui", "zorb.render"]
 "zorb.app"             = ["zorb.core"]
 "zorb.app.server"      = ["zorb.core", "zorb.rpc", "zorb.app"]
-"zorb.app.web"         = ["zorb.core", "zorb.rpc", "zorb.app", "zorb.ui", "zorb.render", "zorb.render.html", "zorb.render.graphics"]
-"zorb.app.client"      = ["zorb.core", "zorb.rpc", "zorb.app", "zorb.ui", "zorb.render", "zorb.render.graphics"]
+"zorb.app.web"         = ["zorb.core", "zorb.rpc", "zorb.app", "zorb.ui", "zorb.window", "zorb.render", "zorb.render.html", "zorb.render.graphics"]
+"zorb.app.client"      = ["zorb.core", "zorb.rpc", "zorb.app", "zorb.ui", "zorb.window", "zorb.render", "zorb.render.graphics"]
 "zorb.templates"       = ["zorb.core"]
 "zorb.cli"             = ["zorb.core", "zorb.templates"]

@@ -88,3 +88,25 @@ void RenderConfigFactoriesAndSettingsResolution() {
     var explicitBackend = RenderConfig.FromSettings("dom", "custom-gpu");
     Assert.Equal("custom-gpu", explicitBackend.PreferredBackend);
 }
+
+class FrameProbe {
+    public double LastTs;
+}
+
+[Test]
+void FrameSchedulerAndTextMeasurerContractsWorkDeterministically() {
+    var scheduler = new ManualFrameScheduler();
+    var probe = new FrameProbe();
+    int h1 = scheduler.RequestFrame(ts => { probe.LastTs = ts; });
+    int h2 = scheduler.RequestFrame(ts => { probe.LastTs = -1.0; });
+    scheduler.CancelFrame(h2);
+    Assert.Equal(1, scheduler.PendingCount);
+    Assert.True(h1 > 0);
+    Assert.Equal(1, scheduler.Step(16.6));
+    Assert.Equal(16.6, probe.LastTs);
+
+    ITextMeasurer measurer = new EstimatedTextMeasurer();
+    var metrics = measurer.Measure("zorb", 16.0, "sans-serif");
+    Assert.True(metrics.Width > 0.0);
+    Assert.True(metrics.Height > 16.0);
+}

@@ -1,0 +1,96 @@
+namespace Zorb.App.Server;
+
+using Std.Collections;
+using Zorb.Rpc;
+
+/// Mutable per-request HTTP context passed through server middleware and route handlers.
+public sealed class HttpContext {
+    public ServerRequest Request { get; }
+    public IApp App { get; }
+    public ServerResponse? Response { get; set; }
+
+    public HttpContext(ServerRequest request, IApp app) {
+        Request = request;
+        App = app;
+        Response = null;
+    }
+}
+
+/// HTTP endpoint router contract supporting method+path matching and composable middleware.
+public interface IHttpRouter {
+    IHttpRouter Use(IAppMiddleware<HttpContext> middleware);
+    IHttpRouter Map(string method, string path, Func<HttpContext, ServerResponse> handler);
+    ServerResponse Handle(HttpContext context);
+}
+
+/// Default HTTP router built on Zorb.App.MiddlewarePipeline<HttpContext>.
+public sealed class HttpRouter : IHttpRouter {
+    readonly MiddlewarePipeline<HttpContext> _pipeline = new MiddlewarePipeline<HttpContext>();
+    readonly Dictionary<string, Func<HttpContext, ServerResponse>> _routes =
+        new Dictionary<string, Func<HttpContext, ServerResponse>>();
+
+    public IHttpRouter Use(IAppMiddleware<HttpContext> middleware) {
+        _pipeline.Use(middleware);
+        return this;
+    }
+
+    public IHttpRouter Map(string method, string path, Func<HttpContext, ServerResponse> handler) {
+        _routes[$"{method.ToUpper()} {path}"] = handler;
+        return this;
+    }
+
+    public ServerResponse Handle(HttpContext context) {
+        var routes = _routes;
+        _pipeline.Execute(context, () => {
+            if (context.Response != null) {
+                return;
+            }
+            string key = $"{context.Request.Method.ToUpper()} {context.Request.Path}";
+            if (routes.ContainsKey(key)) {
+                var handler = routes[key];
+                context.Response = handler(context);
+            } else {
+                context.Response = ServerResponse.NotFound($"No route matched {key}");
+            }
+        });
+        var res = context.Response;
+        return res != null ? res : ServerResponse.NotFound();
+    }
+}
+
+/// Contract mounting a Zorb.Rpc.IRpcDispatcher onto a ServerApp HTTP endpoint.
+public interface IRpcEndpoint {
+    string BasePath { get; }
+    IRpcDispatcher Dispatcher { get; }
+    ServerResponse Handle(ServerRequest request);
+}
+
+/// Default HTTP -> IRpcDispatcher endpoint mapping POST "<BasePath>/<Service>/<Method>".
+public sealed class RpcEndpoint : IRpcEndpoint {
+    public string BasePath { get; }
+    public IRpcDispatcher Dispatcher { get; }
+
+    public RpcEndpoint(IRpcDispatcher dispatcher, string basePath = "/rpc") {
+        Dispatcher = dispatcher;
+        BasePath = basePath;
+    }
+
+    public ServerResponse Handle(ServerRequest request) {
+        string prefix = BasePath + "/";
+        if (!request.Path.StartsWith(prefix)) {
+            return ServerResponse.NotFound("Invalid RPC path.");
+        }
+        string tail = request.Path.Substring(prefix.Length);
+        var parts = tail.Split("/");
+        if (parts.Length < 2) {
+            return new ServerResponse(400, "text/plain; charset=utf-8", "Expected /rpc/<Service>/<Method>.");
+        }
+        var rpcRes = Dispatcher.Dispatch(new RpcRequest(parts[0], parts[1], request.Body));
+        if (rpcRes.IsOk) {
+            return ServerResponse.OkJson(rpcRes.Payload);
+        }
+        int status = rpcRes.Status == RpcStatusCode.NotFound ? 404 : 500;
+        string msg = rpcRes.ErrorMessage != null ? rpcRes.ErrorMessage : "RPC error";
+        return new ServerResponse(status, "text/plain; charset=utf-8", msg);
+    }
+}

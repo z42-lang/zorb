@@ -1,0 +1,122 @@
+namespace Zorb.UI;
+
+/// Lifecycle-aware component contract extending IComponent with mount/unmount hooks.
+public interface IStatefulComponent : IComponent {
+    void OnMount();
+    void OnUnmount();
+}
+
+/// Platform-agnostic design-system token contract (zero CSS or HTML coupling).
+public interface ITheme {
+    string Name { get; }
+    Color Surface { get; }
+    Color SurfaceMuted { get; }
+    Color Ink { get; }
+    Color InkMuted { get; }
+    Color Accent { get; }
+    Color Border { get; }
+    double BaseFontSize { get; }
+    double BorderRadius { get; }
+    double SpacingUnit { get; }
+}
+
+/// Default Light/Dark theme token implementation.
+public sealed class DefaultTheme : ITheme {
+    readonly string _name;
+    readonly Color _surface;
+    readonly Color _surfaceMuted;
+    readonly Color _ink;
+    readonly Color _inkMuted;
+    readonly Color _accent;
+    readonly Color _border;
+    readonly double _baseFontSize;
+    readonly double _borderRadius;
+    readonly double _spacingUnit;
+
+    public string Name => _name;
+    public Color Surface => _surface;
+    public Color SurfaceMuted => _surfaceMuted;
+    public Color Ink => _ink;
+    public Color InkMuted => _inkMuted;
+    public Color Accent => _accent;
+    public Color Border => _border;
+    public double BaseFontSize => _baseFontSize;
+    public double BorderRadius => _borderRadius;
+    public double SpacingUnit => _spacingUnit;
+
+    public DefaultTheme(
+        string name,
+        Color surface,
+        Color surfaceMuted,
+        Color ink,
+        Color inkMuted,
+        Color accent,
+        Color border,
+        double baseFontSize = 15.0,
+        double borderRadius = 8.0,
+        double spacingUnit = 8.0) {
+        _name = name;
+        _surface = surface;
+        _surfaceMuted = surfaceMuted;
+        _ink = ink;
+        _inkMuted = inkMuted;
+        _accent = accent;
+        _border = border;
+        _baseFontSize = baseFontSize;
+        _borderRadius = borderRadius;
+        _spacingUnit = spacingUnit;
+    }
+
+    public static ITheme Light() => new DefaultTheme(
+        "light",
+        Color.Rgb(255, 255, 255),
+        Color.Rgb(245, 246, 248),
+        Color.Rgb(24, 24, 27),
+        Color.Rgb(113, 113, 122),
+        Color.Rgb(196, 115, 16),
+        Color.Rgb(228, 228, 231));
+
+    public static ITheme Dark() => new DefaultTheme(
+        "dark",
+        Color.Rgb(17, 17, 19),
+        Color.Rgb(28, 28, 32),
+        Color.Rgb(244, 244, 245),
+        Color.Rgb(161, 161, 170),
+        Color.Rgb(234, 154, 48),
+        Color.Rgb(46, 46, 52));
+}
+
+/// Outcome of validating a UI form / model field.
+public sealed class ValidationResult {
+    public bool IsValid { get; }
+    public string? ErrorMessage { get; }
+
+    ValidationResult(bool isValid, string? errorMessage) {
+        IsValid = isValid;
+        ErrorMessage = errorMessage;
+    }
+
+    public static ValidationResult Ok() => new ValidationResult(true, null);
+    public static ValidationResult Fail(string message) => new ValidationResult(false, message);
+}
+
+/// Generic pure-data validation contract reusable across Client, Web, and Server forms/models.
+public interface IValidator<T> {
+    ValidationResult Validate(T value);
+}
+
+/// Non-empty trimmed string validator.
+public sealed class RequiredStringValidator : IValidator<string> {
+    readonly string _fieldName;
+
+    public RequiredStringValidator(string fieldName) {
+        _fieldName = fieldName;
+    }
+
+    public ValidationResult Validate(string value) {
+        if (value.Trim().Length == 0) {
+            return ValidationResult.Fail($"{_fieldName} is required.");
+        }
+        return ValidationResult.Ok();
+    }
+}

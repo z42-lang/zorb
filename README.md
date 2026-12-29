@@ -56,18 +56,19 @@ z42 run src/cli/zorb.cli/zorb.cli.z42.toml -- new site -n my-site
 
 ```text
 zorb/
-├── z42.workspace.toml         # Root z42 workspace manifest & 12-package explicit DAG
+├── z42.workspace.toml         # Root z42 workspace manifest & 13-package explicit DAG
 ├── src/
 │   ├── core/                  # Pure primitives & RPC contracts (zorb.core, zorb.rpc)
-│   ├── ui/                    # Pure declarative UI & vector data models (zorb.ui)
+│   ├── ui/                    # Pure declarative UI, theme & validation data models (zorb.ui)
+│   ├── window/                # Cross-platform windowing, messages & event loop (zorb.window)
 │   ├── render/                # Rendering abstraction (zorb.render) & 2 orthogonal engines:
 │   │                          #   zorb.render.html     — Unified HTML SSR/SSG + live DOM backend
 │   │                          #   zorb.render.graphics — Unified GPU/2D graphics engine (Canvas2D/WebGPU/Skia/WGPU/Metal/Vulkan)
 │   ├── app/                   # App kernel & per-type application assembly:
-│   │                          #   zorb.app        — UI-free kernel (IApp, Config, DI, Router, WorkerHost)
-│   │                          #   zorb.app.server — ServerApp & HTTP bridge (zero UI/Render/HTML)
-│   │                          #   zorb.app.web    — WebApp & SiteApp (HTML/DOM + Graphics assembly)
-│   │                          #   zorb.app.client — ClientApp, DesktopApp & MobileApp (Graphics only, zero HTML)
+│   │                          #   zorb.app        — UI-free kernel (IApp, Config, DI, Router, Middleware, Storage, WorkerHost)
+│   │                          #   zorb.app.server — ServerApp, HttpRouter & RpcEndpoint (zero UI/Window/Render/HTML)
+│   │                          #   zorb.app.web    — WebApp & SiteApp (Window + HTML/DOM + Graphics assembly)
+│   │                          #   zorb.app.client — ClientApp, DesktopApp & MobileApp (Window + Graphics, zero HTML)
 │   ├── platforms/             # Native host bridge placeholders (web, desktop, mobile, server)
 │   ├── cli/                   # Developer CLI & .NET-style template engine (zorb.cli, zorb.templates)
 │   ├── tests/                 # End-to-end & cross-platform integration tests

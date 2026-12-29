@@ -1,0 +1,106 @@
+namespace Zorb.App;
+
+using Std.Collections;
+
+/// Background hosted service contract (modeled after .NET IHostedService).
+public interface IHostedService {
+    string ServiceName { get; }
+    void Start();
+    void Stop();
+}
+
+/// Adapts an IHostedService into an IAppFeature attached to IAppBuilder.
+public sealed class HostedServiceFeature : IAppFeature {
+    readonly IHostedService _service;
+
+    public string FeatureId => $"hosted.{_service.ServiceName}";
+    public IHostedService Service => _service;
+
+    public HostedServiceFeature(IHostedService service) {
+        _service = service;
+    }
+
+    public void OnStart(IApp app) => _service.Start();
+    public void OnStop(IApp app) => _service.Stop();
+}
+
+/// Generic composable middleware contract usable across HTTP, RPC, and navigation pipelines.
+public interface IAppMiddleware<TContext> {
+    void Invoke(TContext context, Action next);
+}
+
+sealed class MiddlewareNode<TContext> {
+    public IAppMiddleware<TContext> Middleware { get; }
+    public MiddlewareNode<TContext>? Next { get; set; }
+
+    public MiddlewareNode(IAppMiddleware<TContext> middleware) {
+        Middleware = middleware;
+        Next = null;
+    }
+}
+
+/// Ordered middleware execution pipeline.
+public sealed class MiddlewarePipeline<TContext> {
+    MiddlewareNode<TContext>? _head;
+    MiddlewareNode<TContext>? _tail;
+
+    public MiddlewarePipeline() {
+        _head = null;
+        _tail = null;
+    }
+
+    public MiddlewarePipeline<TContext> Use(IAppMiddleware<TContext> middleware) {
+        var node = new MiddlewareNode<TContext>(middleware);
+        var tail = _tail;
+        if (tail == null) {
+            _head = node;
+            _tail = node;
+        } else {
+            tail.Next = node;
+            _tail = node;
+        }
+        return this;
+    }
+
+    public void Execute(TContext context, Action terminal) {
+        RunNode(_head, context, terminal);
+    }
+
+    void RunNode(MiddlewareNode<TContext>? node, TContext context, Action terminal) {
+        if (node == null) {
+            terminal();
+            return;
+        }
+        var current = node.Middleware;
+        var nextNode = node.Next;
+        var self = this;
+        current.Invoke(context, () => self.RunNode(nextNode, context, terminal));
+    }
+}
+
+/// Platform-agnostic key-value persistence contract
+/// (Web localStorage, Desktop/Mobile preferences, Server in-memory/external store).
+public interface IStorageProvider {
+    string? Get(string key);
+    void Set(string key, string value);
+    bool Remove(string key);
+    bool Contains(string key);
+    void Clear();
+}
+
+/// Default in-memory IStorageProvider implementation.
+public sealed class InMemoryStorageProvider : IStorageProvider {
+    readonly Dictionary<string, string> _data = new Dictionary<string, string>();
+
+    public string? Get(string key) => _data.ContainsKey(key) ? _data[key] : null;
+    public void Set(string key, string value) { _data[key] = value; }
+
+    public bool Remove(string key) {
+        if (!_data.ContainsKey(key)) return false;
+        _data.Remove(key);
+        return true;
+    }
+
+    public bool Contains(string key) => _data.ContainsKey(key);
+    public void Clear() => _data.Clear();
+}

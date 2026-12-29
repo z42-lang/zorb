@@ -41,3 +41,19 @@ void UiBuildersSetSemanticNodeKindsAndProps() {
     Assert.Equal(UiNodeKind.Code, code.Kind);
     Assert.Equal("z42", code.Props["lang"]);
 }
+
+[Test]
+void ThemeAndValidatorContractsWorkWithoutRenderLayer() {
+    ITheme light = DefaultTheme.Light();
+    ITheme dark = DefaultTheme.Dark();
+    Assert.Equal("light", light.Name);
+    Assert.Equal("dark", dark.Name);
+    Assert.Equal(255, light.Surface.R);
+    Assert.Equal(17, dark.Surface.R);
+    Assert.False(light.Surface.ToCss() == dark.Surface.ToCss());
+
+    IValidator<string> req = new RequiredStringValidator("Username");
+    Assert.Equal(0, "   ".Trim().Length);
+    Assert.False(req.Validate("   ").IsValid);
+    Assert.True(req.Validate("zorb").IsValid);
+}

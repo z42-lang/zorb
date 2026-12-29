@@ -1,0 +1,105 @@
+namespace Zorb.Window;
+
+using Std.Collections;
+using Zorb.Core;
+
+/// Display state of a top-level window or viewport.
+public enum WindowState {
+    Normal,
+    Minimized,
+    Maximized,
+    Fullscreen,
+    Hidden,
+    Closed
+}
+
+/// Safe-area insets (e.g. mobile notch, status bar, home indicator).
+public sealed class SafeAreaInsets {
+    public double Top { get; }
+    public double Right { get; }
+    public double Bottom { get; }
+    public double Left { get; }
+
+    public SafeAreaInsets(double top = 0.0, double right = 0.0, double bottom = 0.0, double left = 0.0) {
+        Top = top;
+        Right = right;
+        Bottom = bottom;
+        Left = left;
+    }
+
+    public static SafeAreaInsets Zero => new SafeAreaInsets();
+}
+
+/// Creation parameters for opening a window via IWindowManager.
+public sealed class WindowDescriptor {
+    public string Title { get; set; }
+    public double Width { get; set; }
+    public double Height { get; set; }
+    public double ScaleFactor { get; set; }
+    public bool Resizable { get; set; }
+    public bool Decorated { get; set; }
+    public bool Visible { get; set; }
+
+    public WindowDescriptor(string title, double width = 1280.0, double height = 720.0, double scaleFactor = 1.0) {
+        Title = title;
+        Width = width;
+        Height = height;
+        ScaleFactor = scaleFactor;
+        Resizable = true;
+        Decorated = true;
+        Visible = true;
+    }
+}
+
+/// Cross-platform window / viewport contract implemented by Desktop, Mobile, and Web host bridges.
+public interface IWindow {
+    string Id { get; }
+    string Title { get; }
+    double Width { get; }
+    double Height { get; }
+    double ScaleFactor { get; }
+    WindowState State { get; }
+    bool IsFocused { get; }
+    SafeAreaInsets SafeArea { get; }
+
+    void SetTitle(string title);
+    void Resize(double width, double height);
+    void SetState(WindowState state);
+    void Focus();
+    void RequestRedraw();
+    void Close();
+
+    /// Subscribes to window lifecycle, viewport, and input messages for this window.
+    ISubscription OnMessage(Action<WindowMessage> handler);
+}
+
+/// Multi-window management contract (desktop multi-window, mobile single-window, web tab viewport).
+public interface IWindowManager {
+    IWindow? PrimaryWindow { get; }
+    List<IWindow> Windows { get; }
+
+    IWindow CreateWindow(WindowDescriptor descriptor);
+    IWindow? FindWindow(string windowId);
+    void CloseAll();
+}
+
+/// Platform message loop / event pump contract driving window and input delivery.
+public interface IEventLoop {
+    bool IsRunning { get; }
+    IWindowManager WindowManager { get; }
+
+    /// Registers a global observer for all window messages pumped by this loop.
+    ISubscription OnMessage(Action<WindowMessage> handler);
+
+    /// Schedules a callback onto the event loop thread / turn.
+    void Post(Action work);
+
+    /// Processes all currently queued messages and posted work items once.
+    int PollOnce();
+
+    /// Starts running the loop until RequestExit() is called.
+    void Run();
+
+    /// Signals the event loop to stop cleanly.
+    void RequestExit();
+}

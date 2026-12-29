@@ -1,0 +1,22 @@
+namespace Zorb.Render.Html;
+
+using Zorb.UI;
+
+/// Contract bridging SSR-emitted HTML into a live interactive browser DOM tree (hydration).
+public interface IHydrationBridge {
+    void HydrateRoot(string containerId, UiNode root);
+    void BindEvent(string path, string eventName);
+}
+
+/// Descriptor for a single page within a multi-page static site export.
+public sealed class StaticRoute {
+    public string OutputPath { get; }
+    public UiNode Root { get; }
+    public IHtmlDocument Document { get; }
+
+    public StaticRoute(string outputPath, UiNode root, IHtmlDocument document) {
+        OutputPath = outputPath;
+        Root = root;
+        Document = document;
+    }
+}

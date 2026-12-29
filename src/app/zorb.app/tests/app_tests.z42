@@ -116,3 +116,45 @@ void ServiceContainerSupportsSingletonTransientAndWorkerHost() {
     var t2 = app.Services.Require("transient.box");
     Assert.False(t1 == t2);
 }
+
+class StubHostedService : IHostedService {
+    public string ServiceName => "sync-worker";
+    public bool Running { get; private set; }
+    public void Start() { Running = true; }
+    public void Stop() { Running = false; }
+}
+
+class AppendTagMiddleware : IAppMiddleware<CounterBox> {
+    readonly int _delta;
+    public AppendTagMiddleware(int delta) { _delta = delta; }
+    public void Invoke(CounterBox ctx, Action next) {
+        ctx.Value = ctx.Value + _delta;
+        next();
+    }
+}
+
+[Test]
+void HostedServiceMiddlewareAndStorageContractsWork() {
+    var svc = new StubHostedService();
+    IApp app = AppBuilder.Create("svc-app")
+        .UsePlatform(WorkerHost.CreatePlatform())
+        .UseFeature(new HostedServiceFeature(svc))
+        .Build();
+    app.Start();
+    Assert.True(svc.Running);
+    app.Stop();
+    Assert.False(svc.Running);
+
+    var box = new CounterBox(1);
+    var pipe = new MiddlewarePipeline<CounterBox>()
+        .Use(new AppendTagMiddleware(2))
+        .Use(new AppendTagMiddleware(3));
+    pipe.Execute(box, () => { box.Value = box.Value * 10; });
+    Assert.Equal(60, box.Value);
+
+    IStorageProvider store = new InMemoryStorageProvider();
+    store.Set("theme", "dark");
+    Assert.Equal("dark", store.Get("theme"));
+    Assert.True(store.Remove("theme"));
+    Assert.False(store.Contains("theme"));
+}

@@ -1,29 +1,9 @@
+using Std.Collections;
 using Std.Harness;
 using Zorb.UI;
+using Zorb.Window;
 using Zorb.Render.Graphics;
 using Zorb.App.Client;
-
-class StubWindowBridge : IClientWindowBridge {
-    public string Title { get; private set; }
-    public bool Closed { get; private set; }
-
-    public StubWindowBridge() {
-        Title = "";
-        Closed = false;
-    }
-
-    public void SetTitle(string title) { Title = title; }
-    public void Resize(double width, double height) { }
-    public void Close() { Closed = true; }
-}
-
-class StubLifecycleBridge : IClientLifecycleBridge {
-    public int ResumeCount { get; private set; }
-    public int PauseCount { get; private set; }
-
-    public void OnResume() { ResumeCount = ResumeCount + 1; }
-    public void OnPause() { PauseCount = PauseCount + 1; }
-}
 
 class ClientHelloView : IComponent {
     public UiNode Build(IBuildContext ctx) =>
@@ -31,46 +11,59 @@ class ClientHelloView : IComponent {
 }
 
 [Test]
-void DesktopAppDrivesWindowAndUnifiedGpuGraphicsWithoutHtmlDependency() {
-    var win = new StubWindowBridge();
+void DesktopAppCreatesWindowPumpsMessagesAndRendersViaUnifiedGpu() {
+    var loop = new InMemoryEventLoop();
+    var seen = new List<WindowMessageKind>();
+    loop.OnMessage(msg => seen.Add(msg.Kind));
     var gfx = new InMemoryGraphicsContext(GraphicsApiKind.Wgpu);
 
     var app = DesktopApp.CreateBuilder("Zorb Studio")
         .UseRoot(new ClientHelloView())
-        .UseWindowBridge(win)
+        .UseEventLoop(loop)
+        .UseWindowDescriptor(new WindowDescriptor("Zorb Studio", 1440.0, 900.0, 2.0))
         .UseGraphicsContext(gfx)
         .Build();
 
     app.Start();
     Assert.Equal("desktop", app.PlatformName);
-    Assert.Equal("Zorb Studio", win.Title);
     Assert.Equal("desktop-graphics", app.Host.ActiveBackendId);
     Assert.Equal(1, gfx.FrameCount);
     Assert.Equal("begin[Wgpu] 1280x720@1", gfx.DrawCalls[0]);
 
+    var win = app.PrimaryWindow;
+    Assert.True(win != null);
+    if (win != null) {
+        Assert.Equal("Zorb Studio", win.Title);
+        Assert.Equal(1440.0, win.Width);
+        win.Resize(1600.0, 1000.0);
+        loop.PollOnce();
+        Assert.Equal(1600.0, win.Width);
+    }
+    Assert.Equal(WindowMessageKind.Created, seen[0]);
+    Assert.Equal(WindowMessageKind.Resized, seen[1]);
+
     app.Stop();
-    Assert.True(win.Closed);
     Assert.True(gfx.Disposed);
 }
 
 [Test]
-void MobileAppDrivesLifecycleWithMetalOrHeadlessFallback() {
-    var life = new StubLifecycleBridge();
+void MobileAppUsesWindowEventLoopMetalBackendAndClipboardBridge() {
     var metal = new InMemoryGraphicsContext(GraphicsApiKind.Metal);
+    IClientClipboardBridge clipboard = new InMemoryClipboardBridge();
+    clipboard.SetText("zorb-mobile");
+    Assert.Equal("zorb-mobile", clipboard.GetText());
 
     var app = MobileApp.CreateBuilder("Zorb Pocket")
         .UseRoot(new ClientHelloView())
-        .UseLifecycleBridge(life)
         .UseGraphicsContext(metal)
         .Build();
 
     app.Start();
     Assert.Equal("mobile", app.PlatformName);
-    Assert.Equal(1, life.ResumeCount);
     Assert.Equal("mobile-graphics", app.Host.ActiveBackendId);
+    Assert.True(app.PrimaryWindow != null);
     Assert.Equal("begin[Metal] 1280x720@1", metal.DrawCalls[0]);
 
     app.Stop();
-    Assert.Equal(1, life.PauseCount);
     Assert.True(metal.Disposed);
 }

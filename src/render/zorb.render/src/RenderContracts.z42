@@ -1,0 +1,105 @@
+namespace Zorb.Render;
+
+using Std.Collections;
+using Zorb.UI;
+
+/// Per-frame telemetry snapshot emitted by render backends and schedulers.
+public sealed class FrameStats {
+    public int FrameIndex { get; }
+    public double TimestampMs { get; }
+    public int PatchCount { get; }
+    public int CommandCount { get; }
+
+    public FrameStats(int frameIndex, double timestampMs, int patchCount, int commandCount) {
+        FrameIndex = frameIndex;
+        TimestampMs = timestampMs;
+        PatchCount = patchCount;
+        CommandCount = commandCount;
+    }
+}
+
+/// VSync / animation frame scheduling contract (requestAnimationFrame on Web, display-link on Desktop/Mobile).
+public interface IFrameScheduler {
+    int RequestFrame(Action<double> onFrame);
+    void CancelFrame(int handle);
+}
+
+/// Deterministic manual frame scheduler for headless tests and step-by-step rendering.
+public sealed class ManualFrameScheduler : IFrameScheduler {
+    readonly Dictionary<int, Action<double>> _callbacks = new Dictionary<int, Action<double>>();
+    int _nextHandle;
+
+    public int PendingCount => _callbacks.Count;
+
+    public ManualFrameScheduler() {
+        _nextHandle = 1;
+    }
+
+    public int RequestFrame(Action<double> onFrame) {
+        int handle = _nextHandle;
+        _nextHandle = _nextHandle + 1;
+        _callbacks[handle] = onFrame;
+        return handle;
+    }
+
+    public void CancelFrame(int handle) {
+        if (_callbacks.ContainsKey(handle)) {
+            _callbacks.Remove(handle);
+        }
+    }
+
+    public int Step(double timestampMs) {
+        var snapshot = new List<Action<double>>();
+        foreach (var kv in _callbacks) {
+            snapshot.Add(kv.Value);
+        }
+        _callbacks.Clear();
+        for (int i = 0; i < snapshot.Count; i++) {
+            snapshot[i](timestampMs);
+        }
+        return snapshot.Count;
+    }
+}
+
+/// Result of hit-testing a logical screen coordinate against the rendered UI tree.
+public sealed class HitTestResult {
+    public string Path { get; }
+    public UiNode Node { get; }
+
+    public HitTestResult(string path, UiNode node) {
+        Path = path;
+        Node = node;
+    }
+}
+
+/// Contract resolving pointer coordinates (x, y) into the target UiNode path.
+public interface IHitTester {
+    HitTestResult? HitTest(double x, double y);
+}
+
+/// Measured dimensions of a laid-out text run.
+public sealed class TextMetrics {
+    public double Width { get; }
+    public double Height { get; }
+    public double Baseline { get; }
+
+    public TextMetrics(double width, double height, double baseline) {
+        Width = width;
+        Height = height;
+        Baseline = baseline;
+    }
+}
+
+/// Platform-agnostic text measurement contract for layout engines and graphics backends.
+public interface ITextMeasurer {
+    TextMetrics Measure(string text, double fontSize, string fontFamily = "sans-serif");
+}
+
+/// Monospace-approximation text measurer for deterministic headless layout.
+public sealed class EstimatedTextMeasurer : ITextMeasurer {
+    public TextMetrics Measure(string text, double fontSize, string fontFamily = "sans-serif") {
+        double width = text.Length * fontSize * 0.6;
+        double height = fontSize * 1.4;
+        return new TextMetrics(width, height, fontSize);
+    }
+}

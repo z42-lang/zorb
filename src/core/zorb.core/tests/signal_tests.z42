@@ -53,3 +53,34 @@ void ComputedTracksUpstreamSignals() {
     a.Set(100);
     Assert.Equal(30, sum.Value);
 }
+
+class StringProbe {
+    public string Last = "";
+}
+
+[Test]
+void CorePrimitivesClockSchedulerLoggerAndEventBusWorkDeterministically() {
+    var clock = new FakeClock(100.0);
+    clock.Advance(16.5);
+    Assert.Equal(116.5, clock.NowMilliseconds);
+
+    IScheduler scheduler = new ImmediateScheduler();
+    var ran = new SignalProbe();
+    scheduler.Schedule(() => { ran.Count = ran.Count + 1; });
+    Assert.Equal(1, ran.Count);
+
+    var logger = new InMemoryLogger();
+    logger.Info("core", "ready");
+    logger.Error("core", "boom");
+    Assert.Equal(2, logger.Entries.Count);
+    Assert.Equal(LogLevel.Error, logger.Entries[1].Level);
+
+    IEventBus bus = new InMemoryEventBus();
+    var probe = new StringProbe();
+    var sub = bus.Subscribe("nav", payload => { probe.Last = payload; });
+    Assert.Equal(1, bus.Publish("nav", "/docs"));
+    Assert.Equal("/docs", probe.Last);
+    sub.Unsubscribe();
+    Assert.Equal(0, bus.Publish("nav", "/about"));
+    Assert.Equal("/docs", probe.Last);
+}

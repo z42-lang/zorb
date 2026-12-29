@@ -27,9 +27,11 @@ public enum DrawCommandKind {
 
 /// Low-level, backend-agnostic drawing command emitted by ISceneBuilder.
 public sealed class DrawCommand {
+    readonly Rect _bounds;
+    readonly Color _color;
     public DrawCommandKind Kind { get; }
-    public Rect Bounds { get; }
-    public Color Color { get; }
+    public Rect Bounds => _bounds;
+    public Color Color => _color;
     public double StrokeWidth { get; }
     public double BorderRadius { get; }
     public string? Text { get; }
@@ -48,8 +50,8 @@ public sealed class DrawCommand {
         double y = 0.0,
         double fontSize = 0.0) {
         Kind = kind;
-        Bounds = bounds;
-        Color = color;
+        _bounds = bounds;
+        _color = color;
         StrokeWidth = strokeWidth;
         BorderRadius = borderRadius;
         Text = text;
@@ -145,13 +147,14 @@ public sealed class InMemoryGraphicsContext : IGraphicsContext {
 
 /// Laid-out UiNode paired with its computed screen-space Rect.
 public sealed class LayoutBox {
+    readonly Rect _bounds;
     public UiNode Node { get; }
-    public Rect Bounds { get; }
+    public Rect Bounds => _bounds;
     public List<LayoutBox> Children { get; }
 
     public LayoutBox(UiNode node, Rect bounds) {
         Node = node;
-        Bounds = bounds;
+        _bounds = bounds;
         Children = new List<LayoutBox>();
     }
 }
@@ -273,6 +276,7 @@ public sealed class GraphicsRenderBackend : IRenderBackend {
     readonly Func<bool>? _availabilityProbe;
     RenderConfig _config;
     UiNode? _root;
+    public LayoutBox? LastLayout { get; private set; }
     public List<DrawCommand> LastFrameCommands { get; private set; }
 
     public GraphicsApiKind ApiKind => _context.ApiKind;
@@ -292,6 +296,7 @@ public sealed class GraphicsRenderBackend : IRenderBackend {
         _availabilityProbe = availabilityProbe;
         _config = RenderConfig.ForMode(RenderMode.Graphics);
         _root = null;
+        LastLayout = null;
         LastFrameCommands = new List<DrawCommand>();
     }
 
@@ -314,10 +319,12 @@ public sealed class GraphicsRenderBackend : IRenderBackend {
     public void Present() {
         var root = _root;
         if (root == null) {
+            LastLayout = null;
             LastFrameCommands = new List<DrawCommand>();
             return;
         }
         var layout = _layoutEngine.Compute(root, _config.ViewportWidth, _config.ViewportHeight);
+        LastLayout = layout;
         var cmds = _sceneBuilder.Build(layout);
         LastFrameCommands = cmds;
 
@@ -330,6 +337,7 @@ public sealed class GraphicsRenderBackend : IRenderBackend {
 
     public void Dispose() {
         _root = null;
+        LastLayout = null;
         _context.Dispose();
     }
 }

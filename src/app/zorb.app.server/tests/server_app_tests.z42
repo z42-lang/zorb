@@ -63,3 +63,42 @@ void ServerAppBuilderComposesFeaturesAndConfiguration() {
     Assert.True(metrics.Stopped);
     Assert.False(bridge.IsListening);
 }
+
+class TraceMiddleware : IAppMiddleware<HttpContext> {
+    public int HitCount { get; private set; }
+    public void Invoke(HttpContext ctx, Action next) {
+        HitCount = HitCount + 1;
+        next();
+    }
+}
+
+[Test]
+void HttpRouterMiddlewareAndRpcEndpointDispatchRequests() {
+    var trace = new TraceMiddleware();
+    var dispatcher = new Zorb.Rpc.RpcDispatcher();
+    dispatcher.Register("Math", "Double", req => Zorb.Rpc.RpcResponse.Ok($"double:{req.Payload}"));
+    IRpcEndpoint rpc = new RpcEndpoint(dispatcher, "/rpc");
+
+    IHttpRouter router = new HttpRouter()
+        .Use(trace)
+        .Map("GET", "/ping", ctx => ServerResponse.OkText("pong"))
+        .Map("POST", "/rpc/Math/Double", ctx => rpc.Handle(ctx.Request));
+
+    var bridge = new InMemoryHttpServerBridge();
+    var app = ServerApp.CreateBuilder("routed-api")
+        .UseBridge(bridge)
+        .UseHandler((req, a) => router.Handle(new HttpContext(req, a)))
+        .Build();
+    app.Start();
+
+    var ping = bridge.Simulate(new ServerRequest("GET", "/ping"));
+    Assert.Equal(200, ping.StatusCode);
+    Assert.Equal("pong", ping.Body);
+
+    var rpcRes = bridge.Simulate(new ServerRequest("POST", "/rpc/Math/Double", "21"));
+    Assert.Equal(200, rpcRes.StatusCode);
+    Assert.Equal("double:21", rpcRes.Body);
+    Assert.Equal(2, trace.HitCount);
+
+    app.Stop();
+}

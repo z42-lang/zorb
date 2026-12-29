@@ -1,0 +1,59 @@
+using Std.Collections;
+using Std.Harness;
+using Zorb.Window;
+
+[Test]
+void EventLoopPumpsWindowLifecycleResizeAndInputMessagesInOrder() {
+    var loop = new InMemoryEventLoop();
+    var received = new List<WindowMessageKind>();
+    loop.OnMessage(msg => received.Add(msg.Kind));
+
+    IWindow win = loop.WindowManager.CreateWindow(new WindowDescriptor("Zorb Main", 1024.0, 768.0, 2.0));
+    var winEvents = new List<WindowMessageKind>();
+    win.OnMessage(msg => winEvents.Add(msg.Kind));
+
+    win.Resize(1280.0, 800.0);
+    win.RequestRedraw();
+    loop.EnqueueMessage(WindowMessage.PointerDown(win.Id, new PointerInput(1, 120.0, 64.0, PointerButton.Primary)));
+    loop.EnqueueMessage(WindowMessage.KeyDown(win.Id, new KeyInput("Enter", "Enter")));
+    win.Close();
+
+    int pumped = loop.PollOnce();
+    Assert.True(pumped >= 6);
+    Assert.Equal(1280.0, win.Width);
+    Assert.Equal(800.0, win.Height);
+    Assert.Equal(WindowState.Closed, win.State);
+    Assert.Equal(WindowMessageKind.Created, received[0]);
+    Assert.Equal(WindowMessageKind.Resized, received[1]);
+    Assert.Equal(WindowMessageKind.RedrawRequested, received[2]);
+    Assert.Equal(WindowMessageKind.PointerDown, received[3]);
+    Assert.Equal(WindowMessageKind.KeyDown, received[4]);
+    Assert.Equal(WindowMessageKind.CloseRequested, received[5]);
+    Assert.Equal(WindowMessageKind.Destroyed, received[6]);
+    Assert.Equal(7, winEvents.Count);
+}
+
+class LoopProbe {
+    public int Hits;
+    public int WorkRan;
+}
+
+[Test]
+void EventLoopExecutesPostedWorkAndSupportsUnsubscribe() {
+    var loop = new InMemoryEventLoop();
+    var probe = new LoopProbe();
+    var sub = loop.OnMessage(msg => { probe.Hits = probe.Hits + 1; });
+
+    loop.Post(() => { probe.WorkRan = probe.WorkRan + 1; });
+    loop.WindowManager.CreateWindow(new WindowDescriptor("Tool"));
+    loop.PollOnce();
+
+    Assert.Equal(1, probe.WorkRan);
+    Assert.Equal(1, probe.Hits);
+
+    sub.Unsubscribe();
+    loop.WindowManager.CreateWindow(new WindowDescriptor("Inspector"));
+    loop.PollOnce();
+    Assert.Equal(1, probe.Hits);
+    Assert.Equal(2, loop.WindowManager.Windows.Count);
+}

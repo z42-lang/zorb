@@ -1,0 +1,152 @@
+namespace Zorb.Window;
+
+/// Discriminator for platform-agnostic window lifecycle, viewport, and input messages.
+public enum WindowMessageKind {
+    Created,
+    Resized,
+    Moved,
+    ScaleFactorChanged,
+    Focused,
+    Blurred,
+    Minimized,
+    Maximized,
+    Restored,
+    CloseRequested,
+    Destroyed,
+    RedrawRequested,
+    AppResumed,
+    AppPaused,
+    PointerDown,
+    PointerMove,
+    PointerUp,
+    PointerWheel,
+    KeyDown,
+    KeyUp,
+    TextInput
+}
+
+/// Mouse / touch pointer button identifier.
+public enum PointerButton {
+    None,
+    Primary,
+    Secondary,
+    Middle
+}
+
+/// Pointer / touch coordinate payload attached to pointer messages.
+public sealed class PointerInput {
+    public int PointerId { get; }
+    public double X { get; }
+    public double Y { get; }
+    public PointerButton Button { get; }
+
+    public PointerInput(int pointerId, double x, double y, PointerButton button = PointerButton.None) {
+        PointerId = pointerId;
+        X = x;
+        Y = y;
+        Button = button;
+    }
+}
+
+/// Keyboard input payload attached to key / text messages.
+public sealed class KeyInput {
+    public string Key { get; }
+    public string Code { get; }
+    public bool Shift { get; }
+    public bool Ctrl { get; }
+    public bool Alt { get; }
+    public bool Meta { get; }
+    public bool Repeat { get; }
+
+    public KeyInput(
+        string key,
+        string code = "",
+        bool shift = false,
+        bool ctrl = false,
+        bool alt = false,
+        bool meta = false,
+        bool repeat = false) {
+        Key = key;
+        Code = code;
+        Shift = shift;
+        Ctrl = ctrl;
+        Alt = alt;
+        Meta = meta;
+        Repeat = repeat;
+    }
+}
+
+/// Scroll wheel delta payload.
+public sealed class WheelInput {
+    public double DeltaX { get; }
+    public double DeltaY { get; }
+
+    public WheelInput(double deltaX, double deltaY) {
+        DeltaX = deltaX;
+        DeltaY = deltaY;
+    }
+}
+
+/// Unified platform-agnostic window and input message dispatched through IEventLoop / IWindow.
+public sealed class WindowMessage {
+    public string WindowId { get; }
+    public WindowMessageKind Kind { get; }
+    public double Width { get; }
+    public double Height { get; }
+    public double ScaleFactor { get; }
+    public PointerInput? Pointer { get; }
+    public KeyInput? Key { get; }
+    public WheelInput? Wheel { get; }
+    public string? Text { get; }
+
+    WindowMessage(
+        string windowId,
+        WindowMessageKind kind,
+        double width = 0.0,
+        double height = 0.0,
+        double scaleFactor = 1.0,
+        PointerInput? pointer = null,
+        KeyInput? key = null,
+        WheelInput? wheel = null,
+        string? text = null) {
+        WindowId = windowId;
+        Kind = kind;
+        Width = width;
+        Height = height;
+        ScaleFactor = scaleFactor;
+        Pointer = pointer;
+        Key = key;
+        Wheel = wheel;
+        Text = text;
+    }
+
+    public static WindowMessage Simple(string windowId, WindowMessageKind kind) =>
+        new WindowMessage(windowId, kind);
+
+    public static WindowMessage Resized(string windowId, double width, double height, double scaleFactor = 1.0) =>
+        new WindowMessage(windowId, WindowMessageKind.Resized, width, height, scaleFactor);
+
+    public static WindowMessage ScaleChanged(string windowId, double scaleFactor) =>
+        new WindowMessage(windowId, WindowMessageKind.ScaleFactorChanged, 0.0, 0.0, scaleFactor);
+
+    public static WindowMessage PointerDown(string windowId, PointerInput pointer) =>
+        new WindowMessage(windowId, WindowMessageKind.PointerDown, 0.0, 0.0, 1.0, pointer);
+
+    public static WindowMessage PointerMove(string windowId, PointerInput pointer) =>
+        new WindowMessage(windowId, WindowMessageKind.PointerMove, 0.0, 0.0, 1.0, pointer);
+
+    public static WindowMessage PointerUp(string windowId, PointerInput pointer) =>
+        new WindowMessage(windowId, WindowMessageKind.PointerUp, 0.0, 0.0, 1.0, pointer);
+
+    public static WindowMessage WheelScroll(string windowId, WheelInput wheel) =>
+        new WindowMessage(windowId, WindowMessageKind.PointerWheel, 0.0, 0.0, 1.0, null, null, wheel);
+
+    public static WindowMessage KeyDown(string windowId, KeyInput key) =>
+        new WindowMessage(windowId, WindowMessageKind.KeyDown, 0.0, 0.0, 1.0, null, key);
+
+    public static WindowMessage KeyUp(string windowId, KeyInput key) =>
+        new WindowMessage(windowId, WindowMessageKind.KeyUp, 0.0, 0.0, 1.0, null, key);
+
+    public static WindowMessage TextInput(string windowId, string text) =>
+        new WindowMessage(windowId, WindowMessageKind.TextInput, 0.0, 0.0, 1.0, null, null, null, text);
+}

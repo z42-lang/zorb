@@ -1,0 +1,30 @@
+namespace Zorb.App.Client;
+
+/// OS clipboard bridge contract implemented under src/platforms/desktop/ and src/platforms/mobile/.
+public interface IClientClipboardBridge {
+    string? GetText();
+    void SetText(string text);
+}
+
+/// Deterministic in-memory clipboard bridge for tests.
+public sealed class InMemoryClipboardBridge : IClientClipboardBridge {
+    string? _text;
+
+    public InMemoryClipboardBridge() {
+        _text = null;
+    }
+
+    public string? GetText() => _text;
+    public void SetText(string text) { _text = text; }
+}
+
+/// Native OS file picker dialog contract.
+public interface IClientFileDialogBridge {
+    string? OpenFile(string title, string filter = "*");
+    string? SaveFile(string title, string defaultName = "untitled");
+}
+
+/// Native OS user notification contract.
+public interface IClientNotificationBridge {
+    void Show(string title, string body);
+}

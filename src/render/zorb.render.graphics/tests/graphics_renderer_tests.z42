@@ -44,3 +44,36 @@ void UnifiedGraphicsBackendSupportsDifferentPlatformGraphicsApisIdentically() {
     host.Dispose();
     Assert.True(wgpuCtx.Disposed);
 }
+
+[Test]
+void GraphicsSurfaceResourcesAndLayoutHitTestingWorkTogether() {
+    IGraphicsSurface surface = new InMemoryGraphicsSurface(GraphicsApiKind.Vulkan, 400.0, 200.0, 2.0);
+    surface.Resize(500.0, 300.0, 2.0);
+    Assert.Equal(500.0, surface.Width);
+    Assert.Equal(GraphicsApiKind.Vulkan, surface.CreateContext().ApiKind);
+
+    IFontRegistry fonts = new InMemoryFontRegistry();
+    fonts.RegisterFont("Inter", "assets/Inter.ttf");
+    Assert.True(fonts.HasFont("Inter"));
+
+    ITextureAtlas atlas = new InMemoryTextureAtlas();
+    int texId = atlas.Allocate("glyph:A", 32, 32);
+    Assert.True(atlas.Contains("glyph:A"));
+    atlas.Release(texId);
+    Assert.False(atlas.Contains("glyph:A"));
+
+    var tree = Ui.Column(
+        Ui.Heading("Title", 1).WithStyle(new UiStyle().WithSize(200.0, 40.0)),
+        Ui.Button("Click Me").WithStyle(new UiStyle().WithSize(200.0, 40.0))
+    ).WithStyle(new UiStyle().WithSize(200.0, 100.0));
+
+    ILayoutEngine layout = new FlowLayoutEngine();
+    var rootBox = layout.Compute(tree, 200.0, 100.0);
+    IHitTester hitTester = new LayoutHitTester(rootBox);
+    var hit = hitTester.HitTest(20.0, 55.0);
+    Assert.True(hit != null);
+    if (hit != null) {
+        Assert.Equal("0.1", hit.Path);
+        Assert.Equal(UiNodeKind.Button, hit.Node.Kind);
+    }
+}

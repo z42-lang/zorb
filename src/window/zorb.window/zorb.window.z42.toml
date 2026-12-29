@@ -1,0 +1,12 @@
+[project]
+name        = "zorb.window"
+version     = "0.1.0"
+kind        = "lib"
+description = "Cross-platform window management, input/window message events, and event loop abstractions for zorb."
+license     = "MIT"
+
+[dependencies]
+"zorb.core" = { path = "../../core/zorb.core" }
+
+[lints]
+"style.fnLinesHard" = "error"

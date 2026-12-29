@@ -1,0 +1,73 @@
+namespace Zorb.App.Web;
+
+using Std.Collections;
+using Zorb.Core;
+
+/// Browser History API contract (window.history) for Web SPA navigation.
+public interface IBrowserHistoryBridge {
+    string CurrentPath { get; }
+    void PushState(string path);
+    void ReplaceState(string path);
+    ISubscription OnPopState(Action<string> listener);
+}
+
+/// Deterministic in-memory browser history bridge for testing SPA routing.
+public sealed class InMemoryBrowserHistoryBridge : IBrowserHistoryBridge {
+    readonly List<string> _stack = new List<string>();
+    readonly MulticastAction<string> _popListeners = new MulticastAction<string>();
+
+    public string CurrentPath => _stack[_stack.Count - 1];
+    public int HistoryLength => _stack.Count;
+
+    public InMemoryBrowserHistoryBridge(string initialPath = "/") {
+        _stack.Add(initialPath);
+    }
+
+    public void PushState(string path) {
+        _stack.Add(path);
+    }
+
+    public void ReplaceState(string path) {
+        _stack[_stack.Count - 1] = path;
+    }
+
+    public bool Back() {
+        if (_stack.Count <= 1) {
+            return false;
+        }
+        _stack.RemoveAt(_stack.Count - 1);
+        _popListeners.Invoke(CurrentPath);
+        return true;
+    }
+
+    public ISubscription OnPopState(Action<string> listener) {
+        var token = _popListeners.Subscribe(listener);
+        return new CallbackSubscription(() => token.Dispose());
+    }
+}
+
+/// Host message interop contract between zorb WebApp (WASM) and browser JS (e.g. @z42/wasm Playground).
+public interface IWasmInteropBridge {
+    void PostHostMessage(string channel, string payload);
+    ISubscription OnHostMessage(string channel, Action<string> handler);
+}
+
+/// Deterministic in-memory WASM interop bridge.
+public sealed class InMemoryWasmInteropBridge : IWasmInteropBridge {
+    readonly IEventBus _bus = new InMemoryEventBus();
+    public List<string> SentMessages { get; }
+
+    public InMemoryWasmInteropBridge() {
+        SentMessages = new List<string>();
+    }
+
+    public void PostHostMessage(string channel, string payload) {
+        SentMessages.Add($"{channel}:{payload}");
+    }
+
+    public ISubscription OnHostMessage(string channel, Action<string> handler) =>
+        _bus.Subscribe(channel, handler);
+
+    public int SimulateIncoming(string channel, string payload) =>
+        _bus.Publish(channel, payload);
+}
