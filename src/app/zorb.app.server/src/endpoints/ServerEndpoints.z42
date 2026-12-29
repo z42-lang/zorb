@@ -1,0 +1,87 @@
+namespace Zorb.App.Server;
+
+using Std.Collections;
+using Zorb.Rpc;
+
+/// Contract mounting a Zorb.Rpc.IRpcDispatcher onto a ServerApp HTTP endpoint.
+public interface IRpcEndpoint {
+    string BasePath { get; }
+    IRpcDispatcher Dispatcher { get; }
+    ServerResponse Handle(ServerRequest request);
+    void MountOn(IHttpRouter router);
+}
+
+/// Default HTTP -> IRpcDispatcher endpoint mapping POST "<BasePath>/<Service>/<Method>".
+public sealed class RpcEndpoint : IRpcEndpoint {
+    public string BasePath { get; }
+    public IRpcDispatcher Dispatcher { get; }
+
+    public RpcEndpoint(IRpcDispatcher dispatcher, string basePath = "/rpc") {
+        Dispatcher = dispatcher;
+        BasePath = RouteEntry.NormalizePath(basePath);
+    }
+
+    public void MountOn(IHttpRouter router) {
+        var self = this;
+        router.Post($"{BasePath}/:service/:method", ctx => self.Handle(ctx.Request));
+    }
+
+    public ServerResponse Handle(ServerRequest request) {
+        string prefix = BasePath + "/";
+        if (!request.Path.StartsWith(prefix)) {
+            return ServerResponse.NotFound("Invalid RPC path.");
+        }
+        string tail = request.Path.Substring(prefix.Length);
+        var parts = tail.Split("/");
+        if (parts.Length < 2) {
+            return ServerResponse.BadRequest($"Expected {BasePath}/<Service>/<Method>.");
+        }
+        var rpcReq = new RpcRequest(parts[0], parts[1], request.Body);
+        foreach (var kv in request.Headers) {
+            rpcReq.Metadata[kv.Key] = kv.Value;
+        }
+        var rpcRes = Dispatcher.Dispatch(rpcReq);
+        if (rpcRes.IsOk) {
+            return ServerResponse.OkJson(rpcRes.Payload);
+        }
+        int status = MapRpcStatus(rpcRes.Status);
+        string msg = rpcRes.ErrorMessage != null ? rpcRes.ErrorMessage : "RPC error";
+        return new ServerResponse(status, "text/plain; charset=utf-8", msg);
+    }
+
+    static int MapRpcStatus(RpcStatusCode status) => status switch {
+        RpcStatusCode.InvalidRequest => 400,
+        RpcStatusCode.Unauthorized => 401,
+        RpcStatusCode.NotFound => 404,
+        RpcStatusCode.Timeout => 408,
+        RpcStatusCode.Cancelled => 499,
+        RpcStatusCode.Unavailable => 503,
+        _ => 500
+    };
+}
+
+/// Standard health-check endpoint helper for ServerApp routers.
+public static class HealthEndpoint {
+    public static void MapHealth(IHttpRouter router, string path = "/health") {
+        router.Get(path, ctx => ServerResponse.OkJson(
+            $"{{\"status\":\"ok\",\"app\":\"{ctx.App.Config.AppName}\",\"platform\":\"{ctx.App.PlatformName}\"}}"));
+    }
+}
+
+/// Bridges Zorb.Rpc.HttpRpcTransport directly onto an InMemoryHttpServerBridge for full-stack E2E tests.
+public sealed class ServerBridgeRpcHttpSender : IRpcHttpSender {
+    readonly InMemoryHttpServerBridge _bridge;
+
+    public ServerBridgeRpcHttpSender(InMemoryHttpServerBridge bridge) {
+        _bridge = bridge;
+    }
+
+    public RpcHttpReply Post(string url, string contentType, string body, Dictionary<string, string> headers) {
+        var req = new ServerRequest("POST", url, body).WithHeader("Content-Type", contentType);
+        foreach (var kv in headers) {
+            req.WithHeader(kv.Key, kv.Value);
+        }
+        var res = _bridge.Simulate(req);
+        return new RpcHttpReply(res.StatusCode, res.Body);
+    }
+}

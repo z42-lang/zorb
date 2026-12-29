@@ -1,4 +1,6 @@
 using Std.Harness;
+using Zorb.Core;
+using Zorb.Rpc;
 using Zorb.App;
 using Zorb.App.Server;
 
@@ -9,6 +11,27 @@ class ServerMetricsFeature : IAppFeature {
 
     public void OnStart(IApp app) { Started = true; }
     public void OnStop(IApp app) { Stopped = true; }
+}
+
+class TraceMiddleware : IAppMiddleware<HttpContext> {
+    public int HitCount { get; private set; }
+    public void Invoke(HttpContext ctx, Action next) {
+        HitCount = HitCount + 1;
+        next();
+    }
+}
+
+class TagHeaderMiddleware : IAppMiddleware<HttpContext> {
+    readonly string _tag;
+    public TagHeaderMiddleware(string tag) { _tag = tag; }
+    public void Invoke(HttpContext ctx, Action next) {
+        ctx.Items["tag"] = _tag;
+        next();
+        var res = ctx.Response;
+        if (res != null) {
+            res.WithHeader("X-Group-Tag", _tag);
+        }
+    }
 }
 
 [Test]
@@ -64,41 +87,94 @@ void ServerAppBuilderComposesFeaturesAndConfiguration() {
     Assert.False(bridge.IsListening);
 }
 
-class TraceMiddleware : IAppMiddleware<HttpContext> {
-    public int HitCount { get; private set; }
-    public void Invoke(HttpContext ctx, Action next) {
-        HitCount = HitCount + 1;
-        next();
-    }
-}
-
 [Test]
-void HttpRouterMiddlewareAndRpcEndpointDispatchRequests() {
+void EndpointRouterSupportsRouteParamsQueryParamsRouteGroupsAndMiddleware() {
+    var logger = new InMemoryLogger();
     var trace = new TraceMiddleware();
-    var dispatcher = new Zorb.Rpc.RpcDispatcher();
-    dispatcher.Register("Math", "Double", req => Zorb.Rpc.RpcResponse.Ok($"double:{req.Payload}"));
-    IRpcEndpoint rpc = new RpcEndpoint(dispatcher, "/rpc");
 
-    IHttpRouter router = new HttpRouter()
-        .Use(trace)
-        .Map("GET", "/ping", ctx => ServerResponse.OkText("pong"))
-        .Map("POST", "/rpc/Math/Double", ctx => rpc.Handle(ctx.Request));
+    IHttpRouter router = new EndpointRouter()
+        .Use(new ExceptionMiddleware(true, logger))
+        .Use(new CorsMiddleware("https://z42.dev"))
+        .Use(new LoggingMiddleware(logger))
+        .Use(trace);
+
+    HealthEndpoint.MapHealth(router);
+
+    var api = router.Group("/api/v1").Use(new TagHeaderMiddleware("v1-api"));
+    api.Get("/todos/:id", ctx => {
+        string id = ctx.GetRouteParam("id") != null ? ctx.GetRouteParam("id") : "";
+        string expand = ctx.GetQueryParam("expand") != null ? ctx.GetQueryParam("expand") : "false";
+        return ServerResponse.OkJson($"{{\"id\":\"{id}\",\"expand\":\"{expand}\"}}");
+    });
+    api.Get("/boom", ctx => {
+        throw new Exception("simulated failure");
+    });
 
     var bridge = new InMemoryHttpServerBridge();
     var app = ServerApp.CreateBuilder("routed-api")
         .UseBridge(bridge)
-        .UseHandler((req, a) => router.Handle(new HttpContext(req, a)))
+        .UseRouter(router)
         .Build();
     app.Start();
 
-    var ping = bridge.Simulate(new ServerRequest("GET", "/ping"));
-    Assert.Equal(200, ping.StatusCode);
-    Assert.Equal("pong", ping.Body);
+    var health = bridge.Simulate(new ServerRequest("GET", "/health"));
+    Assert.Equal(200, health.StatusCode);
+    Assert.True(health.Body.Contains("\"status\":\"ok\""));
+    Assert.Equal("https://z42.dev", health.Headers["Access-Control-Allow-Origin"]);
 
-    var rpcRes = bridge.Simulate(new ServerRequest("POST", "/rpc/Math/Double", "21"));
-    Assert.Equal(200, rpcRes.StatusCode);
-    Assert.Equal("double:21", rpcRes.Body);
-    Assert.Equal(2, trace.HitCount);
+    var todo = bridge.Simulate(new ServerRequest("GET", "/api/v1/todos/42?expand=true"));
+    Assert.Equal(200, todo.StatusCode);
+    Assert.True(todo.Body.Contains("\"id\":\"42\""));
+    Assert.True(todo.Body.Contains("\"expand\":\"true\""));
+    Assert.Equal("v1-api", todo.Headers["X-Group-Tag"]);
+
+    var cors = bridge.Simulate(new ServerRequest("OPTIONS", "/api/v1/todos/42"));
+    Assert.Equal(204, cors.StatusCode);
+    Assert.Equal("https://z42.dev", cors.Headers["Access-Control-Allow-Origin"]);
+
+    var boom = bridge.Simulate(new ServerRequest("GET", "/api/v1/boom"));
+    Assert.Equal(500, boom.StatusCode);
+    Assert.True(boom.Body.Contains("simulated failure"));
+    Assert.Equal(3, trace.HitCount);
+    Assert.True(logger.Entries.Count >= 3);
+
+    var headers = new HttpHeaders().Set("X-Custom", "abc");
+    Assert.Equal("abc", headers.Get("x-custom"));
+    Assert.True(headers.Contains("X-CUSTOM"));
+    Assert.True(headers.Remove("x-custom"));
+    Assert.Equal(0, headers.Count);
+
+    app.Stop();
+}
+
+[Test]
+void RpcClientCallsMountedServerAppRpcEndpointEndToEndOverHttpBridge() {
+    IRpcDispatcher dispatcher = new RpcDispatcher();
+    dispatcher.RegisterContext("Math", "Double", ctx => {
+        string caller = ctx.Request.Metadata.ContainsKey("X-Caller") ? ctx.Request.Metadata["X-Caller"] : "";
+        return RpcResponse.Ok($"{caller}:double:{ctx.Request.Payload}");
+    });
+
+    IHttpRouter router = new EndpointRouter();
+    new RpcEndpoint(dispatcher, "/rpc").MountOn(router);
+
+    var bridge = new InMemoryHttpServerBridge();
+    var app = ServerApp.CreateBuilder("rpc-server")
+        .UseBridge(bridge)
+        .UseRouter(router)
+        .Build();
+    app.Start();
+
+    IRpcTransport transport = new HttpRpcTransport(new ServerBridgeRpcHttpSender(bridge), "/rpc");
+    IRpcClient client = new RpcClient(transport);
+
+    var req = new RpcRequest("Math", "Double", "21").WithHeader("X-Caller", "web");
+    var res = client.Invoke(req);
+    Assert.True(res.IsOk);
+    Assert.Equal("web:double:21", res.Payload);
+
+    var missing = client.Call("Math", "Nope", "");
+    Assert.Equal(RpcStatusCode.NotFound, missing.Status);
 
     app.Stop();
 }

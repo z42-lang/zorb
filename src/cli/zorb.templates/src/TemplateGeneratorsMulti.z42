@@ -132,12 +132,13 @@ public sealed class FullstackTemplate : ITemplateProvider {
     public List<ScaffoldFile> Generate(ScaffoldOptions opt) {
         string pkg = TemplateHelpers.SafePackageName(opt.Name);
         string ns = TemplateHelpers.SafeNamespace(opt.Name);
-        string r = opt.ZorbRoot;
-        string rUp = "../" + r;
+        bool isAbs = opt.ZorbRoot.StartsWith("/") || (opt.ZorbRoot.Length >= 2 && opt.ZorbRoot.Substring(1, 1) == ":");
+        string rUp = isAbs ? opt.ZorbRoot : "../" + opt.ZorbRoot;
         var files = new List<ScaffoldFile>();
 
         files.Add(new ScaffoldFile("z42.workspace.toml",
-            "[workspace]\nmembers = [\"shared\", \"server\", \"client\"]\ndefault_members = [\"shared\", \"server\", \"client\"]\n\n"
+            "[workspace]\nmembers = [\"shared\", \"server\", \"client\"]\n"
+            + $"default_members = [\"{pkg}.shared\", \"{pkg}.server\", \"{pkg}.client\"]\n\n"
             + "[workspace.build.graph]\n"
             + $"\"{pkg}.shared\" = []\n"
             + $"\"{pkg}.server\" = [\"{pkg}.shared\"]\n"
@@ -147,31 +148,69 @@ public sealed class FullstackTemplate : ITemplateProvider {
             $"[app]\nname = \"{pkg}\"\ntemplate = \"fullstack\"\ntargets = [\"web\", \"desktop\"]\n\n"
             + "[dev]\nport = 5173\nserver_port = 8080\n"));
 
+        AddSharedFiles(files, pkg, ns, rUp);
+        AddServerFiles(files, pkg, ns, rUp);
+        AddClientFiles(files, opt.Name, pkg, ns, rUp);
+        return files;
+    }
+
+    static void AddSharedFiles(List<ScaffoldFile> files, string pkg, string ns, string rUp) {
         files.Add(new ScaffoldFile("shared/shared.z42.toml",
             $"[project]\nname = \"{pkg}.shared\"\nversion = \"0.1.0\"\nkind = \"lib\"\n\n[dependencies]\n"
             + $"\"zorb.core\" = {{ path = \"{rUp}/src/core/zorb.core\" }}\n"
-            + $"\"zorb.rpc\"  = {{ path = \"{rUp}/src/core/zorb.rpc\" }}\n"));
+            + $"\"zorb.rpc\"  = {{ path = \"{rUp}/src/rpc/zorb.rpc\" }}\n"));
 
         files.Add(new ScaffoldFile("shared/src/Contracts.z42",
-            $"namespace {ns}.Shared;\n\nusing Zorb.Rpc;\n\npublic interface IGreetingService : IRpcService {{\n    string Greet(string name);\n}}\n"));
+            $"namespace {ns}.Shared;\n\nusing Zorb.Rpc;\n\n"
+            + "public interface IGreetingService : IRpcService {\n"
+            + "    string Greet(string name);\n}\n\n"
+            + "public static class GreetingServiceBinder {\n"
+            + "    public static void Bind(IRpcDispatcher dispatcher, IGreetingService svc) {\n"
+            + "        var target = svc;\n"
+            + "        dispatcher.Register(\"GreetingService\", \"Greet\", req => RpcResponse.Ok(target.Greet(req.Payload)));\n"
+            + "    }\n}\n\n"
+            + "public sealed class GreetingServiceClient : IGreetingService {\n"
+            + "    readonly IRpcClient _client;\n"
+            + "    public GreetingServiceClient(IRpcClient client) { _client = client; }\n"
+            + "    public string Greet(string name) {\n"
+            + "        var res = _client.Call(\"GreetingService\", \"Greet\", name);\n"
+            + "        return res.IsOk ? res.Payload : (res.ErrorMessage != null ? res.ErrorMessage : \"RPC error\");\n"
+            + "    }\n}\n"));
+    }
 
+    static void AddServerFiles(List<ScaffoldFile> files, string pkg, string ns, string rUp) {
         files.Add(new ScaffoldFile("server/server.z42.toml",
             $"[project]\nname = \"{pkg}.server\"\nversion = \"0.1.0\"\nkind = \"exe\"\n\n[dependencies]\n"
             + $"\"{pkg}.shared\" = {{ path = \"../shared\" }}\n"
             + $"\"zorb.core\"       = {{ path = \"{rUp}/src/core/zorb.core\" }}\n"
-            + $"\"zorb.rpc\"        = {{ path = \"{rUp}/src/core/zorb.rpc\" }}\n"
+            + $"\"zorb.rpc\"        = {{ path = \"{rUp}/src/rpc/zorb.rpc\" }}\n"
             + $"\"zorb.app\"        = {{ path = \"{rUp}/src/app/zorb.app\" }}\n"
             + $"\"zorb.app.server\" = {{ path = \"{rUp}/src/app/zorb.app.server\" }}\n"));
 
         files.Add(new ScaffoldFile("server/src/Main.z42",
-            $"namespace {ns}.Server;\n\nusing Std.IO;\nusing Zorb.App;\nusing Zorb.App.Server;\n\n"
-            + $"void Main() {{\n    IApp app = ServerApp.Create(\"{pkg}.server\");\n    app.Start();\n"
-            + $"    Console.WriteLine($\"Server {{app.Config.AppName}} started on {{app.PlatformName}}\");\n    app.Stop();\n}}\n"));
+            $"namespace {ns}.Server;\n\nusing Std.IO;\nusing Zorb.Rpc;\nusing Zorb.App.Server;\nusing {ns}.Shared;\n\n"
+            + "sealed class GreetingService : IGreetingService {\n"
+            + $"    public string Greet(string name) => $\"Hello, {{name}} from {pkg}.server!\";\n}}\n\n"
+            + "void Main() {\n"
+            + "    IRpcDispatcher dispatcher = new RpcDispatcher();\n"
+            + "    GreetingServiceBinder.Bind(dispatcher, new GreetingService());\n"
+            + "    IHttpRouter router = new EndpointRouter().Use(new ExceptionMiddleware(true)).Use(new CorsMiddleware());\n"
+            + "    HealthEndpoint.MapHealth(router);\n"
+            + "    new RpcEndpoint(dispatcher, \"/rpc\").MountOn(router);\n"
+            + "    var bridge = new InMemoryHttpServerBridge();\n"
+            + $"    var app = ServerApp.CreateBuilder(\"{pkg}.server\").UseBridge(bridge).UseRouter(router).Build();\n"
+            + "    app.Start();\n"
+            + "    IGreetingService rpc = new GreetingServiceClient(new RpcClient(new HttpRpcTransport(new ServerBridgeRpcHttpSender(bridge), \"/rpc\")));\n"
+            + "    Console.WriteLine(rpc.Greet(\"zorb\"));\n"
+            + "    app.Stop();\n}\n"));
+    }
 
+    static void AddClientFiles(List<ScaffoldFile> files, string displayName, string pkg, string ns, string rUp) {
         files.Add(new ScaffoldFile("client/client.z42.toml",
             $"[project]\nname = \"{pkg}.client\"\nversion = \"0.1.0\"\nkind = \"exe\"\n\n[dependencies]\n"
             + $"\"{pkg}.shared\" = {{ path = \"../shared\" }}\n"
             + $"\"zorb.core\"    = {{ path = \"{rUp}/src/core/zorb.core\" }}\n"
+            + $"\"zorb.rpc\"     = {{ path = \"{rUp}/src/rpc/zorb.rpc\" }}\n"
             + $"\"zorb.app\"     = {{ path = \"{rUp}/src/app/zorb.app\" }}\n"
             + $"\"zorb.ui\"      = {{ path = \"{rUp}/src/ui/zorb.ui\" }}\n"
             + $"\"zorb.render\"  = {{ path = \"{rUp}/src/render/zorb.render\" }}\n"
@@ -179,11 +218,20 @@ public sealed class FullstackTemplate : ITemplateProvider {
             + $"\"zorb.app.web\" = {{ path = \"{rUp}/src/app/zorb.app.web\" }}\n"));
 
         files.Add(new ScaffoldFile("client/src/Main.z42",
-            $"namespace {ns}.Client;\n\nusing Std.IO;\nusing Zorb.UI;\nusing Zorb.App.Web;\n\n"
-            + $"sealed class ClientView : IComponent {{ public UiNode Build(IBuildContext ctx) => Ui.Heading(\"{opt.Name}\", 1); }}\n\n"
-            + $"void Main() {{\n    var app = WebApp.CreateBuilder(\"{pkg}.client\").UseRoot(new ClientView()).Build();\n"
-            + "    app.Start();\n    Console.WriteLine(app.Host.ActiveBackendId);\n    app.Stop();\n}\n"));
-        return files;
+            $"namespace {ns}.Client;\n\nusing Std.IO;\nusing Zorb.Core;\nusing Zorb.Rpc;\nusing Zorb.UI;\nusing Zorb.App.Web;\nusing {ns}.Shared;\n\n"
+            + "sealed class LocalGreeter : IGreetingService {\n"
+            + "    public string Greet(string name) => $\"Hello, {name}!\";\n}\n\n"
+            + "sealed class ClientView : IComponent {\n"
+            + "    readonly ISignal<string> _greeting;\n"
+            + "    public ClientView(ISignal<string> greeting) { _greeting = greeting; }\n"
+            + $"    public UiNode Build(IBuildContext ctx) => Ui.Column(Ui.Heading(\"{displayName}\", 1), Ui.Paragraph(ctx.Watch(_greeting)));\n}}\n\n"
+            + "void Main() {\n"
+            + "    IRpcDispatcher dispatcher = new RpcDispatcher();\n"
+            + "    GreetingServiceBinder.Bind(dispatcher, new LocalGreeter());\n"
+            + "    IGreetingService api = new GreetingServiceClient(new RpcClient(new InMemoryRpcTransport(dispatcher)));\n"
+            + "    var greeting = new Signal<string>(api.Greet(\"zorb\"));\n"
+            + $"    var app = WebApp.CreateBuilder(\"{pkg}.client\").UseRoot(new ClientView(greeting)).Build();\n"
+            + "    app.Start();\n    Console.WriteLine($\"{app.Host.ActiveBackendId}: {greeting.Value}\");\n    app.Stop();\n}\n"));
     }
 }
 

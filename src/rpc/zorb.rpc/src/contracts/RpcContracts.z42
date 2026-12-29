@@ -1,0 +1,181 @@
+namespace Zorb.Rpc;
+
+using Std.Collections;
+
+/// Marker interface for typed client-server RPC service contracts.
+public interface IRpcService {
+}
+
+/// Standard transport-independent RPC call outcome code.
+public enum RpcStatusCode {
+    Ok,
+    InvalidRequest,
+    NotFound,
+    Unauthorized,
+    Timeout,
+    Cancelled,
+    InternalError,
+    Unavailable
+}
+
+/// Structured RPC error payload shared by client and server.
+public sealed class RpcError {
+    public RpcStatusCode Status { get; }
+    public string Code { get; }
+    public string Message { get; }
+    public string Details { get; }
+
+    public RpcError(RpcStatusCode status, string message, string code = "", string details = "") {
+        Status = status;
+        Message = message;
+        Code = code.Length > 0 ? code : DefaultCode(status);
+        Details = details;
+    }
+
+    static string DefaultCode(RpcStatusCode status) => status switch {
+        RpcStatusCode.InvalidRequest => "INVALID_REQUEST",
+        RpcStatusCode.NotFound => "NOT_FOUND",
+        RpcStatusCode.Unauthorized => "UNAUTHORIZED",
+        RpcStatusCode.Timeout => "TIMEOUT",
+        RpcStatusCode.Cancelled => "CANCELLED",
+        RpcStatusCode.Unavailable => "UNAVAILABLE",
+        RpcStatusCode.InternalError => "INTERNAL_ERROR",
+        _ => "OK"
+    };
+}
+
+/// Transport-agnostic RPC request envelope with metadata and optional timeout.
+public sealed class RpcRequest {
+    public string Service { get; }
+    public string Method { get; }
+    public string Payload { get; }
+    public Dictionary<string, string> Metadata { get; }
+    public int TimeoutMs { get; set; }
+
+    public RpcRequest(string service, string method, string payload = "", int timeoutMs = 0) {
+        Service = service;
+        Method = method;
+        Payload = payload;
+        Metadata = new Dictionary<string, string>();
+        TimeoutMs = timeoutMs;
+    }
+
+    public string QualifiedName => $"{Service}.{Method}";
+
+    public RpcRequest WithHeader(string key, string value) {
+        Metadata[key] = value;
+        return this;
+    }
+
+    public RpcRequest WithTimeout(int timeoutMs) {
+        TimeoutMs = timeoutMs;
+        return this;
+    }
+}
+
+/// Transport-agnostic RPC response envelope with structured error and response metadata.
+public sealed class RpcResponse {
+    public RpcStatusCode Status { get; }
+    public string Payload { get; }
+    public RpcError? ErrorInfo { get; }
+    public Dictionary<string, string> Metadata { get; }
+
+    public string? ErrorMessage => ErrorInfo != null ? ErrorInfo.Message : null;
+    public bool IsOk => Status == RpcStatusCode.Ok;
+
+    public RpcResponse(RpcStatusCode status, string payload = "", string? errorMessage = null) {
+        Status = status;
+        Payload = payload;
+        ErrorInfo = status != RpcStatusCode.Ok
+            ? new RpcError(status, errorMessage != null ? errorMessage : "RPC error")
+            : null;
+        Metadata = new Dictionary<string, string>();
+    }
+
+    public RpcResponse(RpcError error) {
+        Status = error.Status;
+        Payload = "";
+        ErrorInfo = error;
+        Metadata = new Dictionary<string, string>();
+    }
+
+    public static RpcResponse Ok(string payload = "") =>
+        new RpcResponse(RpcStatusCode.Ok, payload, null);
+
+    public static RpcResponse Error(RpcStatusCode status, string message) =>
+        new RpcResponse(new RpcError(status, message));
+
+    public static RpcResponse Fail(RpcError error) => new RpcResponse(error);
+}
+
+/// Mutable per-call execution context shared across RPC middleware and handlers.
+public sealed class RpcContext {
+    public RpcRequest Request { get; }
+    public RpcResponse? Response { get; set; }
+    public Dictionary<string, string> Items { get; }
+    public string? AuthPrincipal { get; set; }
+    public bool IsCancelled { get; private set; }
+
+    public RpcContext(RpcRequest request) {
+        Request = request;
+        Response = null;
+        Items = new Dictionary<string, string>();
+        AuthPrincipal = null;
+        IsCancelled = false;
+    }
+
+    public void Cancel() {
+        IsCancelled = true;
+    }
+}
+
+/// Composable middleware contract for client-side or server-side RPC pipelines.
+public interface IRpcMiddleware {
+    void Invoke(RpcContext context, Action next);
+}
+
+sealed class RpcMiddlewareNode {
+    public IRpcMiddleware Middleware { get; }
+    public RpcMiddlewareNode? Next { get; set; }
+
+    public RpcMiddlewareNode(IRpcMiddleware middleware) {
+        Middleware = middleware;
+        Next = null;
+    }
+}
+
+/// Ordered RPC middleware chain (linked nodes for zero generic-list variance issues).
+public sealed class RpcMiddlewarePipeline {
+    RpcMiddlewareNode? _head;
+    RpcMiddlewareNode? _tail;
+
+    public int Count { get; private set; }
+
+    public RpcMiddlewarePipeline Use(IRpcMiddleware middleware) {
+        var node = new RpcMiddlewareNode(middleware);
+        if (_head == null) {
+            _head = node;
+            _tail = node;
+        } else {
+            _tail.Next = node;
+            _tail = node;
+        }
+        Count = Count + 1;
+        return this;
+    }
+
+    public void Execute(RpcContext context, Action terminal) {
+        InvokeAt(_head, context, terminal);
+    }
+
+    void InvokeAt(RpcMiddlewareNode? node, RpcContext context, Action terminal) {
+        if (node == null) {
+            terminal();
+            return;
+        }
+        var current = node.Middleware;
+        var nextNode = node.Next;
+        var self = this;
+        current.Invoke(context, () => self.InvokeAt(nextNode, context, terminal));
+    }
+}

@@ -77,7 +77,7 @@ public sealed class ServerApp : IApp {
     public List<string> ListFeatureIds() => _inner.ListFeatureIds();
 }
 
-/// Fluent builder for assembling a ServerApp.
+/// Fluent builder for assembling a ServerApp with an optional IHttpRouter or custom handler.
 public sealed class ServerAppBuilder {
     readonly IAppBuilder _inner;
     IHttpServerBridge? _bridge;
@@ -112,6 +112,12 @@ public sealed class ServerAppBuilder {
 
     public ServerAppBuilder UseHandler(Func<ServerRequest, IApp, ServerResponse> handler) {
         _handler = handler;
+        return this;
+    }
+
+    public ServerAppBuilder UseRouter(IHttpRouter router) {
+        var target = router;
+        _handler = (req, app) => target.Handle(new HttpContext(req, app));
         return this;
     }
 

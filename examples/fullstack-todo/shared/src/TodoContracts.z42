@@ -1,0 +1,160 @@
+namespace Todo.Shared;
+
+using Std.Collections;
+using Std.Text;
+using Zorb.Rpc;
+
+/// Shared Todo DTO passed between Server and Client over Zorb.Rpc.
+public sealed class TodoItem {
+    public string Id { get; }
+    public string Title { get; }
+    public bool Completed { get; }
+
+    public TodoItem(string id, string title, bool completed) {
+        Id = id;
+        Title = title;
+        Completed = completed;
+    }
+
+    public string ToWire() {
+        var map = new Dictionary<string, string>();
+        map["id"] = Id;
+        map["title"] = Title;
+        map["completed"] = Completed ? "true" : "false";
+        return RpcWireFormat.EncodeFields(map);
+    }
+
+    public static TodoItem FromWire(string wire) {
+        var map = RpcWireFormat.DecodeFields(wire);
+        string id = map.ContainsKey("id") ? map["id"] : "";
+        string title = map.ContainsKey("title") ? map["title"] : "";
+        bool done = map.ContainsKey("completed") && map["completed"] == "true";
+        return new TodoItem(id, title, done);
+    }
+}
+
+/// Shared input validation rule usable on both client and server.
+public static class TodoValidation {
+    public static string? ValidateTitle(string title) {
+        string trimmed = title.Trim();
+        if (trimmed.Length == 0) return "Todo title cannot be empty.";
+        if (trimmed.Length > 120) return "Todo title must be 120 characters or fewer.";
+        return null;
+    }
+}
+
+/// Shared strongly-typed RPC service contract.
+public interface ITodoService : IRpcService {
+    List<TodoItem> List();
+    TodoItem Add(string title);
+    TodoItem Toggle(string id);
+    bool Remove(string id);
+}
+
+/// Deterministic wire helpers for TodoItem lists.
+public static class TodoWireCodec {
+    public static string EncodeList(List<TodoItem> items) {
+        var sb = new StringBuilder();
+        for (int i = 0; i < items.Count; i++) {
+            if (i > 0) sb.Append("\n");
+            sb.Append(items[i].ToWire());
+        }
+        return sb.ToString();
+    }
+
+    public static List<TodoItem> DecodeList(string wire) {
+        var list = new List<TodoItem>();
+        if (wire.Length == 0) return list;
+        var lines = wire.Split("\n");
+        for (int i = 0; i < lines.Length; i++) {
+            if (lines[i].Trim().Length > 0) {
+                list.Add(TodoItem.FromWire(lines[i]));
+            }
+        }
+        return list;
+    }
+}
+
+/// Server-side binder registering an ITodoService onto an IRpcDispatcher.
+public static class TodoServiceBinder {
+    public const string ServiceName = "TodoService";
+
+    public static void Bind(IRpcDispatcher dispatcher, ITodoService service) {
+        var svc = service;
+        dispatcher.Register(ServiceName, "List", req =>
+            RpcResponse.Ok(TodoWireCodec.EncodeList(svc.List())));
+
+        dispatcher.Register(ServiceName, "Add", req => {
+            var fields = RpcWireFormat.DecodeFields(req.Payload);
+            string title = fields.ContainsKey("title") ? fields["title"] : "";
+            string? err = TodoValidation.ValidateTitle(title);
+            if (err != null) {
+                return RpcResponse.Error(RpcStatusCode.InvalidRequest, err);
+            }
+            return RpcResponse.Ok(svc.Add(title).ToWire());
+        });
+
+        dispatcher.Register(ServiceName, "Toggle", req => {
+            var fields = RpcWireFormat.DecodeFields(req.Payload);
+            string id = fields.ContainsKey("id") ? fields["id"] : "";
+            if (id.Length == 0) {
+                return RpcResponse.Error(RpcStatusCode.InvalidRequest, "Missing todo id.");
+            }
+            return RpcResponse.Ok(svc.Toggle(id).ToWire());
+        });
+
+        dispatcher.Register(ServiceName, "Remove", req => {
+            var fields = RpcWireFormat.DecodeFields(req.Payload);
+            string id = fields.ContainsKey("id") ? fields["id"] : "";
+            bool removed = svc.Remove(id);
+            return removed
+                ? RpcResponse.Ok("{\"removed\":\"true\"}")
+                : RpcResponse.Error(RpcStatusCode.NotFound, $"Todo '{id}' not found.");
+        });
+    }
+}
+
+/// Strongly-typed client proxy implementing ITodoService over IRpcClient.
+public sealed class TodoServiceClient : ITodoService {
+    readonly IRpcClient _client;
+
+    public TodoServiceClient(IRpcClient client) {
+        _client = client;
+    }
+
+    public List<TodoItem> List() {
+        var res = _client.Call(TodoServiceBinder.ServiceName, "List", "{}");
+        EnsureOk(res);
+        return TodoWireCodec.DecodeList(res.Payload);
+    }
+
+    public TodoItem Add(string title) {
+        var fields = new Dictionary<string, string>();
+        fields["title"] = title;
+        var res = _client.Call(TodoServiceBinder.ServiceName, "Add", RpcWireFormat.EncodeFields(fields));
+        EnsureOk(res);
+        return TodoItem.FromWire(res.Payload);
+    }
+
+    public TodoItem Toggle(string id) {
+        var fields = new Dictionary<string, string>();
+        fields["id"] = id;
+        var res = _client.Call(TodoServiceBinder.ServiceName, "Toggle", RpcWireFormat.EncodeFields(fields));
+        EnsureOk(res);
+        return TodoItem.FromWire(res.Payload);
+    }
+
+    public bool Remove(string id) {
+        var fields = new Dictionary<string, string>();
+        fields["id"] = id;
+        var res = _client.Call(TodoServiceBinder.ServiceName, "Remove", RpcWireFormat.EncodeFields(fields));
+        return res.IsOk;
+    }
+
+    static void EnsureOk(RpcResponse res) {
+        if (!res.IsOk) {
+            string msg = res.ErrorMessage != null ? res.ErrorMessage : "RPC call failed";
+            throw new Exception($"RPC error ({res.Status}): {msg}");
+        }
+    }
+}

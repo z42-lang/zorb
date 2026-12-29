@@ -1,0 +1,12 @@
+[workspace]
+members = ["shared", "server", "client"]
+default_members = ["fullstack-todo.shared", "fullstack-todo.server", "fullstack-todo.client"]
+
+[workspace.build]
+output_dir = "artifacts/build/${project_name}/${profile}"
+cache_dir  = "${output_dir}/cache"
+
+[workspace.build.graph]
+"fullstack-todo.shared" = []
+"fullstack-todo.server" = ["fullstack-todo.shared"]
+"fullstack-todo.client" = ["fullstack-todo.shared"]

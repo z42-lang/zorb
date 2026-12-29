@@ -8,7 +8,8 @@
 
 | 要动什么 | 目录 README | 关联文档 |
 |---|---|---|
-| 框架基础（core / rpc） | [src/core](../../src/core/README.md) | [internals](../../docs/internals/src/README.md) · [architecture](rules/architecture.md) |
+| 框架基础（core） | [src/core](../../src/core/README.md) | [internals](../../docs/internals/src/README.md) · [architecture](rules/architecture.md) |
+| 全栈 RPC 子系统（rpc） | [src/rpc](../../src/rpc/README.md) | [module-dependency-graph](../../docs/internals/src/module-dependency-graph.md) · [architecture](rules/architecture.md) |
 | 声明式 UI 模型（ui） | [src/ui](../../src/ui/README.md) | [rendering-architecture](../../docs/internals/src/rendering-architecture.md) · [architecture](rules/architecture.md) |
 | 窗口、消息与事件循环（window） | [src/window](../../src/window/README.md) | [module-dependency-graph](../../docs/internals/src/module-dependency-graph.md) · [architecture](rules/architecture.md) |
 | 渲染抽象与引擎（render / html / graphics） | [src/render](../../src/render/README.md) | [rendering-architecture](../../docs/internals/src/rendering-architecture.md) · [architecture](rules/architecture.md) |

@@ -1,0 +1,195 @@
+namespace Zorb.App.Server;
+
+using Std.Collections;
+
+/// HTTP endpoint router contract supporting :param routes, RouteGroup prefixes, and middleware.
+public interface IHttpRouter {
+    IHttpRouter Use(IAppMiddleware<HttpContext> middleware);
+    IHttpRouter Map(string method, string pattern, Func<HttpContext, ServerResponse> handler);
+    IHttpRouter Get(string pattern, Func<HttpContext, ServerResponse> handler);
+    IHttpRouter Post(string pattern, Func<HttpContext, ServerResponse> handler);
+    IHttpRouter Put(string pattern, Func<HttpContext, ServerResponse> handler);
+    IHttpRouter Delete(string pattern, Func<HttpContext, ServerResponse> handler);
+    RouteGroup Group(string prefix);
+    ServerResponse Handle(HttpContext context);
+}
+
+sealed class RouteEntry {
+    public string Method { get; }
+    public string Pattern { get; }
+    public string[] Segments { get; }
+    public Func<HttpContext, ServerResponse> Handler { get; }
+
+    public RouteEntry(string method, string pattern, Func<HttpContext, ServerResponse> handler) {
+        Method = method.ToUpper();
+        Pattern = NormalizePath(pattern);
+        Segments = SplitSegments(Pattern);
+        Handler = handler;
+    }
+
+    public bool TryMatch(string method, string path, Dictionary<string, string> captured) {
+        if (Method != method.ToUpper()) return false;
+        var actual = SplitSegments(NormalizePath(path));
+        if (Segments.Length == 0 && actual.Length == 0) return true;
+
+        int i = 0;
+        while (i < Segments.Length) {
+            string seg = Segments[i];
+            if (seg == "*") {
+                return true;
+            }
+            if (i >= actual.Length) return false;
+            if (seg.StartsWith(":")) {
+                captured[seg.Substring(1)] = actual[i];
+            } else if (seg != actual[i]) {
+                return false;
+            }
+            i = i + 1;
+        }
+        return actual.Length == Segments.Length;
+    }
+
+    public static string NormalizePath(string path) {
+        if (path.Length == 0 || path == "/") return "/";
+        string p = path.StartsWith("/") ? path : "/" + path;
+        if (p.Length > 1 && p.EndsWith("/")) {
+            p = p.Substring(0, p.Length - 1);
+        }
+        return p;
+    }
+
+    static string[] SplitSegments(string normalized) {
+        if (normalized == "/") return new string[0];
+        return normalized.Substring(1).Split("/");
+    }
+}
+
+/// Scoped route prefix group supporting group-level middleware and nested sub-groups.
+public sealed class RouteGroup {
+    readonly IHttpRouter _router;
+    readonly string _prefix;
+    readonly MiddlewarePipeline<HttpContext> _groupPipeline = new MiddlewarePipeline<HttpContext>();
+
+    public string Prefix => _prefix;
+
+    internal RouteGroup(IHttpRouter router, string prefix) {
+        _router = router;
+        _prefix = RouteEntry.NormalizePath(prefix);
+    }
+
+    public RouteGroup Use(IAppMiddleware<HttpContext> middleware) {
+        _groupPipeline.Use(middleware);
+        return this;
+    }
+
+    public RouteGroup Map(string method, string subPath, Func<HttpContext, ServerResponse> handler) {
+        string fullPath = CombinePaths(_prefix, subPath);
+        var pipeline = _groupPipeline;
+        var target = handler;
+        _router.Map(method, fullPath, ctx => {
+            pipeline.Execute(ctx, () => {
+                if (ctx.Response == null) {
+                    ctx.Response = target(ctx);
+                }
+            });
+            var res = ctx.Response;
+            return res != null ? res : ServerResponse.NotFound();
+        });
+        return this;
+    }
+
+    public RouteGroup Get(string subPath, Func<HttpContext, ServerResponse> handler) => Map("GET", subPath, handler);
+    public RouteGroup Post(string subPath, Func<HttpContext, ServerResponse> handler) => Map("POST", subPath, handler);
+    public RouteGroup Put(string subPath, Func<HttpContext, ServerResponse> handler) => Map("PUT", subPath, handler);
+    public RouteGroup Delete(string subPath, Func<HttpContext, ServerResponse> handler) => Map("DELETE", subPath, handler);
+
+    public RouteGroup Group(string subPrefix) {
+        var child = new RouteGroup(_router, CombinePaths(_prefix, subPrefix));
+        var parentPipeline = _groupPipeline;
+        child.Use(new DelegateHttpMiddleware((ctx, next) => parentPipeline.Execute(ctx, next)));
+        return child;
+    }
+
+    static string CombinePaths(string prefix, string subPath) {
+        string p = RouteEntry.NormalizePath(prefix);
+        string s = RouteEntry.NormalizePath(subPath);
+        if (p == "/") return s;
+        if (s == "/") return p;
+        return p + s;
+    }
+}
+
+sealed class DelegateHttpMiddleware : IAppMiddleware<HttpContext> {
+    readonly Action<HttpContext, Action> _fn;
+    public DelegateHttpMiddleware(Action<HttpContext, Action> fn) { _fn = fn; }
+    public void Invoke(HttpContext ctx, Action next) => _fn(ctx, next);
+}
+
+/// Full-featured HTTP endpoint router supporting :param segments, RouteGroup, and global middleware.
+public sealed class EndpointRouter : IHttpRouter {
+    readonly MiddlewarePipeline<HttpContext> _pipeline = new MiddlewarePipeline<HttpContext>();
+    readonly List<RouteEntry> _routes = new List<RouteEntry>();
+
+    public IHttpRouter Use(IAppMiddleware<HttpContext> middleware) {
+        _pipeline.Use(middleware);
+        return this;
+    }
+
+    public IHttpRouter Map(string method, string pattern, Func<HttpContext, ServerResponse> handler) {
+        _routes.Add(new RouteEntry(method, pattern, handler));
+        return this;
+    }
+
+    public IHttpRouter Get(string pattern, Func<HttpContext, ServerResponse> handler) => Map("GET", pattern, handler);
+    public IHttpRouter Post(string pattern, Func<HttpContext, ServerResponse> handler) => Map("POST", pattern, handler);
+    public IHttpRouter Put(string pattern, Func<HttpContext, ServerResponse> handler) => Map("PUT", pattern, handler);
+    public IHttpRouter Delete(string pattern, Func<HttpContext, ServerResponse> handler) => Map("DELETE", pattern, handler);
+
+    public RouteGroup Group(string prefix) => new RouteGroup(this, prefix);
+
+    public ServerResponse Handle(HttpContext context) {
+        var self = this;
+        _pipeline.Execute(context, () => self.DispatchMatchedRoute(context));
+        var res = context.Response;
+        return res != null ? res : ServerResponse.NotFound();
+    }
+
+    void DispatchMatchedRoute(HttpContext context) {
+        if (context.Response != null) return;
+        for (int i = 0; i < _routes.Count; i++) {
+            var entry = _routes[i];
+            var captured = new Dictionary<string, string>();
+            if (entry.TryMatch(context.Request.Method, context.Request.Path, captured)) {
+                foreach (var kv in captured) {
+                    context.RouteParams[kv.Key] = kv.Value;
+                }
+                context.Response = entry.Handler(context);
+                return;
+            }
+        }
+        context.Response = ServerResponse.NotFound(
+            $"No route matched {context.Request.Method.ToUpper()} {context.Request.Path}");
+    }
+}
+
+/// Backward-compatible alias wrapping EndpointRouter.
+public sealed class HttpRouter : IHttpRouter {
+    readonly EndpointRouter _inner = new EndpointRouter();
+
+    public IHttpRouter Use(IAppMiddleware<HttpContext> middleware) {
+        _inner.Use(middleware);
+        return this;
+    }
+
+    public IHttpRouter Map(string method, string pattern, Func<HttpContext, ServerResponse> handler) {
+        _inner.Map(method, pattern, handler);
+        return this;
+    }
+
+    public IHttpRouter Get(string pattern, Func<HttpContext, ServerResponse> handler) => Map("GET", pattern, handler);
+    public IHttpRouter Post(string pattern, Func<HttpContext, ServerResponse> handler) => Map("POST", pattern, handler);
+    public IHttpRouter Put(string pattern, Func<HttpContext, ServerResponse> handler) => Map("PUT", pattern, handler);
+    public IHttpRouter Delete(string pattern, Func<HttpContext, ServerResponse> handler) => Map("DELETE", pattern, handler);
+    public RouteGroup Group(string prefix) => _inner.Group(prefix);
+    public ServerResponse Handle(HttpContext context) => _inner.Handle(context);
+}

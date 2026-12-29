@@ -1,0 +1,94 @@
+namespace Todo.Server;
+
+using Std.Collections;
+using Std.IO;
+using Zorb.Core;
+using Zorb.Rpc;
+using Zorb.App.Server;
+using Todo.Shared;
+
+sealed class InMemoryTodoService : ITodoService {
+    readonly List<TodoItem> _items = new List<TodoItem>();
+    int _nextId;
+
+    public InMemoryTodoService() {
+        _nextId = 1;
+        Add("Extract independent zorb.runtime");
+        Add("Wire end-to-end typed Zorb.Rpc");
+    }
+
+    public List<TodoItem> List() {
+        var copy = new List<TodoItem>();
+        for (int i = 0; i < _items.Count; i++) {
+            copy.Add(_items[i]);
+        }
+        return copy;
+    }
+
+    public TodoItem Add(string title) {
+        var item = new TodoItem($"{_nextId}", title.Trim(), false);
+        _nextId = _nextId + 1;
+        _items.Add(item);
+        return item;
+    }
+
+    public TodoItem Toggle(string id) {
+        for (int i = 0; i < _items.Count; i++) {
+            if (_items[i].Id == id) {
+                var updated = new TodoItem(_items[i].Id, _items[i].Title, !_items[i].Completed);
+                _items[i] = updated;
+                return updated;
+            }
+        }
+        throw new Exception($"Todo '{id}' not found.");
+    }
+
+    public bool Remove(string id) {
+        for (int i = 0; i < _items.Count; i++) {
+            if (_items[i].Id == id) {
+                _items.RemoveAt(i);
+                return true;
+            }
+        }
+        return false;
+    }
+}
+
+void Main() {
+    var logger = new InMemoryLogger();
+    IRpcDispatcher dispatcher = new RpcDispatcher();
+    TodoServiceBinder.Bind(dispatcher, new InMemoryTodoService());
+
+    IHttpRouter router = new EndpointRouter()
+        .Use(new ExceptionMiddleware(true, logger))
+        .Use(new CorsMiddleware("*"))
+        .Use(new LoggingMiddleware(logger));
+
+    HealthEndpoint.MapHealth(router, "/health");
+    new RpcEndpoint(dispatcher, "/rpc").MountOn(router);
+
+    var bridge = new InMemoryHttpServerBridge();
+    var app = ServerApp.CreateBuilder("fullstack-todo-server")
+        .UseBridge(bridge)
+        .UseListenAddress("127.0.0.1:8080")
+        .UseRouter(router)
+        .Build();
+    app.Start();
+
+    var health = bridge.Simulate(new ServerRequest("GET", "/health"));
+    Console.WriteLine($"[server] GET /health -> {health.StatusCode} {health.Body}");
+
+    IRpcClient rpc = new RpcClient(new HttpRpcTransport(new ServerBridgeRpcHttpSender(bridge), "/rpc"));
+    ITodoService client = new TodoServiceClient(rpc);
+
+    var added = client.Add("Ship Iteration 2 full-stack todo");
+    var toggled = client.Toggle(added.Id);
+    var items = client.List();
+    Console.WriteLine($"[server] E2E RPC count={items.Count}, last=#{toggled.Id} '{toggled.Title}' completed={toggled.Completed}");
+
+    bool removed = client.Remove(added.Id);
+    Console.WriteLine($"[server] Removed #{added.Id}={removed}, remaining={client.List().Count}, logs={logger.Entries.Count}");
+
+    app.Stop();
+    app.Dispose();
+}

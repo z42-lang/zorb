@@ -1,0 +1,109 @@
+namespace Zorb.Rpc;
+
+using Std.Collections;
+
+/// Server-side registry of RPC service methods.
+public interface IRpcServiceRegistry {
+    IRpcServiceRegistry RegisterContext(string service, string method, Func<RpcContext, RpcResponse> handler);
+    bool HasHandler(string service, string method);
+    List<string> ListMethods();
+}
+
+/// Server-side RPC method routing, middleware execution, and invocation contract.
+public interface IRpcDispatcher : IRpcServiceRegistry {
+    IRpcDispatcher Register(string service, string method, Func<RpcRequest, RpcResponse> handler);
+    IRpcDispatcher Use(IRpcMiddleware middleware);
+    RpcResponse Dispatch(RpcRequest request);
+    RpcResponse DispatchContext(RpcContext context);
+}
+
+sealed class RpcHandlerEntry {
+    readonly Func<RpcContext, RpcResponse>? _ctxHandler;
+    readonly Func<RpcRequest, RpcResponse>? _reqHandler;
+
+    public RpcHandlerEntry(Func<RpcContext, RpcResponse> ctxHandler) {
+        _ctxHandler = ctxHandler;
+        _reqHandler = null;
+    }
+
+    public RpcHandlerEntry(Func<RpcRequest, RpcResponse> reqHandler) {
+        _ctxHandler = null;
+        _reqHandler = reqHandler;
+    }
+
+    public RpcResponse Invoke(RpcContext context) {
+        var ch = _ctxHandler;
+        if (ch != null) return ch(context);
+        var rh = _reqHandler;
+        if (rh != null) return rh(context.Request);
+        return RpcResponse.Error(RpcStatusCode.InternalError, "Empty RPC handler.");
+    }
+}
+
+/// Default in-process RPC dispatcher mapping "Service.Method" to handlers with middleware support.
+public sealed class RpcDispatcher : IRpcDispatcher {
+    readonly Dictionary<string, RpcHandlerEntry> _handlers = new Dictionary<string, RpcHandlerEntry>();
+    readonly RpcMiddlewarePipeline _pipeline = new RpcMiddlewarePipeline();
+
+    public IRpcServiceRegistry RegisterContext(
+        string service,
+        string method,
+        Func<RpcContext, RpcResponse> handler) {
+        _handlers[$"{service}.{method}"] = new RpcHandlerEntry(handler);
+        return this;
+    }
+
+    public IRpcDispatcher Register(string service, string method, Func<RpcRequest, RpcResponse> handler) {
+        _handlers[$"{service}.{method}"] = new RpcHandlerEntry(handler);
+        return this;
+    }
+
+    public IRpcDispatcher Use(IRpcMiddleware middleware) {
+        _pipeline.Use(middleware);
+        return this;
+    }
+
+    public bool HasHandler(string service, string method) =>
+        _handlers.ContainsKey($"{service}.{method}");
+
+    public List<string> ListMethods() {
+        var keys = new List<string>();
+        foreach (var kv in _handlers) {
+            keys.Add(kv.Key);
+        }
+        return keys;
+    }
+
+    public RpcResponse Dispatch(RpcRequest request) {
+        return DispatchContext(new RpcContext(request));
+    }
+
+    public RpcResponse DispatchContext(RpcContext context) {
+        var self = this;
+        try {
+            _pipeline.Execute(context, () => self.InvokeHandler(context));
+        } catch (Exception ex) {
+            context.Response = RpcResponse.Fail(new RpcError(
+                RpcStatusCode.InternalError,
+                ex.Message,
+                "UNHANDLED_EXCEPTION"));
+        }
+        var res = context.Response;
+        return res != null ? res : RpcResponse.Error(RpcStatusCode.InternalError, "RPC handler returned no response.");
+    }
+
+    void InvokeHandler(RpcContext context) {
+        if (context.Response != null) return;
+        if (context.IsCancelled) {
+            context.Response = RpcResponse.Error(RpcStatusCode.Cancelled, "RPC request was cancelled.");
+            return;
+        }
+        string key = context.Request.QualifiedName;
+        if (!_handlers.ContainsKey(key)) {
+            context.Response = RpcResponse.Error(RpcStatusCode.NotFound, $"Unknown RPC method '{key}'.");
+            return;
+        }
+        var entry = _handlers[key];
+        context.Response = entry.Invoke(context);
+    }
+}

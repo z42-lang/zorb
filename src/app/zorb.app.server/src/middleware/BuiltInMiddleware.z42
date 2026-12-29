@@ -1,0 +1,76 @@
+namespace Zorb.App.Server;
+
+using Zorb.Core;
+
+/// Catches unhandled exceptions from downstream middleware/routes and returns HTTP 500 JSON.
+public sealed class ExceptionMiddleware : IAppMiddleware<HttpContext> {
+    readonly bool _includeDetails;
+    readonly ILogger? _logger;
+
+    public ExceptionMiddleware(bool includeDetails = false, ILogger? logger = null) {
+        _includeDetails = includeDetails;
+        _logger = logger;
+    }
+
+    public void Invoke(HttpContext context, Action next) {
+        try {
+            next();
+        } catch (Exception ex) {
+            if (_logger != null) {
+                _logger.Log(LogLevel.Error, "http.exception", ex.Message);
+            }
+            string detail = _includeDetails ? ex.Message.Replace("\"", "\\\"") : "Internal Server Error";
+            context.Response = ServerResponse.InternalError($"{{\"error\":\"{detail}\"}}");
+        }
+    }
+}
+
+/// Handles CORS preflight (OPTIONS) requests and appends CORS headers to all responses.
+public sealed class CorsMiddleware : IAppMiddleware<HttpContext> {
+    readonly string _allowOrigin;
+    readonly string _allowMethods;
+    readonly string _allowHeaders;
+
+    public CorsMiddleware(
+        string allowOrigin = "*",
+        string allowMethods = "GET, POST, PUT, DELETE, OPTIONS",
+        string allowHeaders = "Content-Type, Authorization, X-Rpc-Timeout-Ms") {
+        _allowOrigin = allowOrigin;
+        _allowMethods = allowMethods;
+        _allowHeaders = allowHeaders;
+    }
+
+    public void Invoke(HttpContext context, Action next) {
+        if (context.Request.Method.ToUpper() == "OPTIONS") {
+            context.Response = ServerResponse.NoContent()
+                .WithHeader("Access-Control-Allow-Origin", _allowOrigin)
+                .WithHeader("Access-Control-Allow-Methods", _allowMethods)
+                .WithHeader("Access-Control-Allow-Headers", _allowHeaders);
+            return;
+        }
+        next();
+        var res = context.Response;
+        if (res != null) {
+            res.WithHeader("Access-Control-Allow-Origin", _allowOrigin);
+        }
+    }
+}
+
+/// Logs incoming HTTP requests and resulting status codes to an ILogger.
+public sealed class LoggingMiddleware : IAppMiddleware<HttpContext> {
+    readonly ILogger _logger;
+
+    public LoggingMiddleware(ILogger logger) {
+        _logger = logger;
+    }
+
+    public void Invoke(HttpContext context, Action next) {
+        next();
+        var res = context.Response;
+        int status = res != null ? res.StatusCode : 404;
+        _logger.Log(
+            LogLevel.Info,
+            "http",
+            $"{context.Request.Method.ToUpper()} {context.Request.Path} -> {status}");
+    }
+}

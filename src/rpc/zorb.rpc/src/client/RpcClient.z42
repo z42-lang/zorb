@@ -1,0 +1,150 @@
+namespace Zorb.Rpc;
+
+using Std.Collections;
+
+/// Client-side RPC transport contract (HTTP, WebSocket, IPC, or in-memory loopback).
+public interface IRpcTransport {
+    RpcResponse Send(RpcRequest request);
+}
+
+/// Deterministic in-memory RPC transport routing client calls directly into an IRpcDispatcher.
+public sealed class InMemoryRpcTransport : IRpcTransport {
+    readonly IRpcDispatcher _dispatcher;
+    readonly IRpcCodec _codec;
+
+    public IRpcCodec Codec => _codec;
+
+    public InMemoryRpcTransport(IRpcDispatcher dispatcher, IRpcCodec? codec = null) {
+        _dispatcher = dispatcher;
+        _codec = codec != null ? codec : new JsonTextRpcCodec();
+    }
+
+    public RpcResponse Send(RpcRequest request) {
+        string encoded = _codec.Encode(request.Payload);
+        var wireReq = new RpcRequest(request.Service, request.Method, _codec.Decode(encoded), request.TimeoutMs);
+        foreach (var kv in request.Metadata) {
+            wireReq.Metadata[kv.Key] = kv.Value;
+        }
+        return _dispatcher.Dispatch(wireReq);
+    }
+}
+
+/// Minimal transport-level HTTP reply returned by IRpcHttpSender.
+public sealed class RpcHttpReply {
+    public int StatusCode { get; }
+    public string Body { get; }
+
+    public RpcHttpReply(int statusCode, string body) {
+        StatusCode = statusCode;
+        Body = body;
+    }
+}
+
+/// Platform-agnostic HTTP POST sender injected into HttpRpcTransport (fetch / z42.net / test bridge).
+public interface IRpcHttpSender {
+    RpcHttpReply Post(string url, string contentType, string body, Dictionary<string, string> headers);
+}
+
+/// Function-backed IRpcHttpSender adapter for easy wiring to ServerApp/InMemoryHttpServerBridge or fetch.
+public sealed class FuncRpcHttpSender : IRpcHttpSender {
+    readonly Func<string, string, string, Dictionary<string, string>, RpcHttpReply> _fn;
+
+    public FuncRpcHttpSender(Func<string, string, string, Dictionary<string, string>, RpcHttpReply> fn) {
+        _fn = fn;
+    }
+
+    public RpcHttpReply Post(string url, string contentType, string body, Dictionary<string, string> headers) =>
+        _fn(url, contentType, body, headers);
+}
+
+/// HTTP-backed IRpcTransport sending POST "<baseUrl>/<Service>/<Method>" over an IRpcHttpSender.
+public sealed class HttpRpcTransport : IRpcTransport {
+    readonly IRpcHttpSender _sender;
+    readonly string _baseUrl;
+    readonly IRpcCodec _codec;
+
+    public string BaseUrl => _baseUrl;
+    public IRpcCodec Codec => _codec;
+
+    public HttpRpcTransport(IRpcHttpSender sender, string baseUrl = "/rpc", IRpcCodec? codec = null) {
+        _sender = sender;
+        _baseUrl = baseUrl.EndsWith("/") ? baseUrl.Substring(0, baseUrl.Length - 1) : baseUrl;
+        _codec = codec != null ? codec : new JsonTextRpcCodec();
+    }
+
+    public RpcResponse Send(RpcRequest request) {
+        string url = $"{_baseUrl}/{request.Service}/{request.Method}";
+        string wireBody = _codec.Encode(request.Payload);
+        var headers = BuildHeaders(request);
+        var reply = _sender.Post(url, _codec.ContentType, wireBody, headers);
+        if (reply.StatusCode >= 200 && reply.StatusCode < 300) {
+            return RpcResponse.Ok(_codec.Decode(reply.Body));
+        }
+        RpcStatusCode status = MapHttpStatus(reply.StatusCode);
+        string message = reply.Body.Length > 0 ? reply.Body : $"HTTP {reply.StatusCode}";
+        return RpcResponse.Error(status, message);
+    }
+
+    static Dictionary<string, string> BuildHeaders(RpcRequest request) {
+        var headers = new Dictionary<string, string>();
+        foreach (var kv in request.Metadata) {
+            headers[kv.Key] = kv.Value;
+        }
+        if (request.TimeoutMs > 0) {
+            headers["X-Rpc-Timeout-Ms"] = $"{request.TimeoutMs}";
+        }
+        return headers;
+    }
+
+    static RpcStatusCode MapHttpStatus(int code) {
+        if (code == 400) return RpcStatusCode.InvalidRequest;
+        if (code == 401 || code == 403) return RpcStatusCode.Unauthorized;
+        if (code == 404) return RpcStatusCode.NotFound;
+        if (code == 408) return RpcStatusCode.Timeout;
+        if (code == 499) return RpcStatusCode.Cancelled;
+        if (code == 503) return RpcStatusCode.Unavailable;
+        return RpcStatusCode.InternalError;
+    }
+}
+
+/// High-level client-side RPC invoker supporting composable middleware and typed wrappers.
+public interface IRpcClient {
+    IRpcClient Use(IRpcMiddleware middleware);
+    RpcResponse Invoke(RpcRequest request);
+    RpcResponse Call(string service, string method, string payload);
+}
+
+/// Default RPC client executing client middleware before sending through IRpcTransport.
+public sealed class RpcClient : IRpcClient {
+    readonly IRpcTransport _transport;
+    readonly RpcMiddlewarePipeline _pipeline = new RpcMiddlewarePipeline();
+
+    public IRpcTransport Transport => _transport;
+
+    public RpcClient(IRpcTransport transport) {
+        _transport = transport;
+    }
+
+    public IRpcClient Use(IRpcMiddleware middleware) {
+        _pipeline.Use(middleware);
+        return this;
+    }
+
+    public RpcResponse Invoke(RpcRequest request) {
+        var ctx = new RpcContext(request);
+        var transport = _transport;
+        _pipeline.Execute(ctx, () => {
+            if (ctx.Response != null) return;
+            if (ctx.IsCancelled) {
+                ctx.Response = RpcResponse.Error(RpcStatusCode.Cancelled, "RPC call cancelled before send.");
+                return;
+            }
+            ctx.Response = transport.Send(ctx.Request);
+        });
+        var res = ctx.Response;
+        return res != null ? res : RpcResponse.Error(RpcStatusCode.InternalError, "No RPC response produced.");
+    }
+
+    public RpcResponse Call(string service, string method, string payload) =>
+        Invoke(new RpcRequest(service, method, payload));
+}

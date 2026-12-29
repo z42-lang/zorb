@@ -6,7 +6,8 @@
 
 - **面向接口编程**：所有跨子组件调用必须通过公开接口（`ISignal<T>`、`IApp`、`IAppBuilder`、`IAppFeature`、`IPlatformAdapter`、`IConfiguration`、`IServiceRegistry`、`IRouter<T>`、`IBuildContext`、`IComponent`、`IUiDiffer`、`IRenderBackend`、`IRendererDescriptor`、`ITextRenderer`、`IRendererRegistry`、`IUiHost`、`IBatchScheduler`、`IComponentRuntime`、`IReconciler`、`IEventDispatcher`、`IFocusManager`、`Zorb.Render.Html.IHtmlRenderer`/`IHtmlDocument`/`IStaticSiteExporter`/`IDomBridge`、`Zorb.Render.Graphics.IGraphicsContext`/`IGraphicsContextFactory`/`ILayoutEngine`/`ISceneBuilder`、`Zorb.App.Server.IHttpServerBridge`、`Zorb.App.Client.IClientWindowBridge`/`IClientLifecycleBridge`），对实现细节透明。
 - **子组件独立与严格边界纯净**：
-  - `src/core/` 只放最基础的语言级原语（`ISignal`、`IEventBus`、`IClock`、`IScheduler`、`ILogger`）与 RPC 契约（`zorb.rpc`，将在 Iter 2 迁至 `src/rpc/`）。
+  - `src/core/` 只放最基础的语言级原语（`ISignal`、`IEventBus`、`IClock`、`IScheduler`、`ILogger`）。
+  - `src/rpc/` 负责独立全栈 RPC 子系统（`zorb.rpc`：`contracts/`、`codec/`、`client/`、`server/`），**只依赖 `zorb.core`**，零 UI/渲染/应用依赖。
   - `src/ui/` 只放纯声明式 UI 数据模型、主题与校验契约，**只依赖 `zorb.core`**。
   - `src/window/` 只放跨平台窗口抽象、输入消息与事件循环（`IWindow`、`IWindowManager`、`IEventLoop`、`WindowMessage`），**只依赖 `zorb.core`**，零 UI/渲染/应用依赖。
   - `src/render/` 负责纯渲染抽象（`zorb.render`）与两大正交渲染引擎（`zorb.render.html` 合并 HTML/DOM；`zorb.render.graphics` 统一跨平台 GPU/2D 渲染），**绝不反向依赖 `zorb.runtime`、`zorb.app` 或 `zorb.window`**。

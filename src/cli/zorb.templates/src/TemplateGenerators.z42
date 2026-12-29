@@ -116,7 +116,7 @@ public sealed class WebApiTemplate : ITemplateProvider {
         files.Add(new ScaffoldFile("z42.toml",
             $"[project]\nname = \"{pkg}\"\nversion = \"0.1.0\"\nkind = \"exe\"\n\n[dependencies]\n"
             + $"\"zorb.core\"       = {{ path = \"{r}/src/core/zorb.core\" }}\n"
-            + $"\"zorb.rpc\"        = {{ path = \"{r}/src/core/zorb.rpc\" }}\n"
+            + $"\"zorb.rpc\"        = {{ path = \"{r}/src/rpc/zorb.rpc\" }}\n"
             + $"\"zorb.app\"        = {{ path = \"{r}/src/app/zorb.app\" }}\n"
             + $"\"zorb.app.server\" = {{ path = \"{r}/src/app/zorb.app.server\" }}\n"));
 

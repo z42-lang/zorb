@@ -1,0 +1,117 @@
+namespace Zorb.Rpc;
+
+using Std.Collections;
+using Std.Text;
+
+/// Payload codec contract (e.g. JSON, MessagePack, Protobuf, custom binary).
+public interface IRpcCodec {
+    string ContentType { get; }
+    string Encode(string rawPayload);
+    string Decode(string wirePayload);
+}
+
+/// Pass-through UTF-8 / JSON text codec.
+public sealed class JsonTextRpcCodec : IRpcCodec {
+    public string ContentType => "application/json; charset=utf-8";
+    public string Encode(string rawPayload) => rawPayload;
+    public string Decode(string wirePayload) => wirePayload;
+}
+
+/// Lightweight deterministic JSON escaping and flat string-map helpers for typed RPC DTOs.
+public static class RpcWireFormat {
+    public static string EscapeJson(string raw) {
+        return raw
+            .Replace("\\", "\\\\")
+            .Replace("\"", "\\\"")
+            .Replace("\n", "\\n")
+            .Replace("\r", "\\r")
+            .Replace("\t", "\\t");
+    }
+
+    public static string UnescapeJson(string raw) {
+        return raw
+            .Replace("\\t", "\t")
+            .Replace("\\r", "\r")
+            .Replace("\\n", "\n")
+            .Replace("\\\"", "\"")
+            .Replace("\\\\", "\\");
+    }
+
+    public static string EncodeFields(Dictionary<string, string> fields) {
+        var sb = new StringBuilder();
+        sb.Append("{");
+        bool first = true;
+        foreach (var kv in fields) {
+            if (!first) sb.Append(",");
+            first = false;
+            sb.Append($"\"{EscapeJson(kv.Key)}\":\"{EscapeJson(kv.Value)}\"");
+        }
+        sb.Append("}");
+        return sb.ToString();
+    }
+
+    public static Dictionary<string, string> DecodeFields(string json) {
+        var result = new Dictionary<string, string>();
+        string trimmed = json.Trim();
+        if (trimmed.Length < 2 || !trimmed.StartsWith("{") || !trimmed.EndsWith("}")) {
+            return result;
+        }
+        string inner = trimmed.Substring(1, trimmed.Length - 2).Trim();
+        if (inner.Length == 0) return result;
+        var pairs = SplitTopLevel(inner, ',');
+        foreach (string pair in pairs) {
+            AddDecodedPair(result, pair);
+        }
+        return result;
+    }
+
+    static void AddDecodedPair(Dictionary<string, string> target, string pair) {
+        int colon = FindUnquotedColon(pair);
+        if (colon <= 0) return;
+        string k = StripQuotes(pair.Substring(0, colon).Trim());
+        string v = StripQuotes(pair.Substring(colon + 1).Trim());
+        if (k.Length > 0) target[k] = v;
+    }
+
+    static string StripQuotes(string token) {
+        if (token.Length >= 2 && token.StartsWith("\"") && token.EndsWith("\"")) {
+            return UnescapeJson(token.Substring(1, token.Length - 2));
+        }
+        return token;
+    }
+
+    static int FindUnquotedColon(string text) {
+        bool inQuotes = false;
+        bool escaped = false;
+        for (int i = 0; i < text.Length; i++) {
+            string ch = text.Substring(i, 1);
+            if (escaped) { escaped = false; continue; }
+            if (ch == "\\") { escaped = true; continue; }
+            if (ch == "\"") { inQuotes = !inQuotes; continue; }
+            if (!inQuotes && ch == ":") return i;
+        }
+        return -1;
+    }
+
+    static List<string> SplitTopLevel(string text, char sep) {
+        var list = new List<string>();
+        var current = new StringBuilder();
+        bool inQuotes = false;
+        bool escaped = false;
+        string sepStr = $"{sep}";
+        for (int i = 0; i < text.Length; i++) {
+            string ch = text.Substring(i, 1);
+            if (escaped) { current.Append(ch); escaped = false; continue; }
+            if (ch == "\\") { current.Append(ch); escaped = true; continue; }
+            if (ch == "\"") { inQuotes = !inQuotes; current.Append(ch); continue; }
+            if (!inQuotes && ch == sepStr) {
+                list.Add(current.ToString());
+                current = new StringBuilder();
+                continue;
+            }
+            current.Append(ch);
+        }
+        list.Add(current.ToString());
+        return list;
+    }
+}

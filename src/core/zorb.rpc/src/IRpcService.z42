@@ -1,5 +1,0 @@
-namespace Zorb.Rpc;
-
-/// Marker interface for typed client-server RPC service contracts.
-public interface IRpcService {
-}

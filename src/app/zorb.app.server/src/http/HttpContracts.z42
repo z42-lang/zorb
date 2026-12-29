@@ -1,0 +1,210 @@
+namespace Zorb.App.Server;
+
+using Std.Collections;
+
+/// Case-insensitive HTTP header bag preserving canonical header values.
+public sealed class HttpHeaders {
+    readonly Dictionary<string, string> _values = new Dictionary<string, string>();
+    readonly Dictionary<string, string> _names = new Dictionary<string, string>();
+
+    public int Count => _values.Count;
+
+    public HttpHeaders Set(string name, string value) {
+        string key = name.ToLower();
+        _values[key] = value;
+        _names[key] = name;
+        return this;
+    }
+
+    public string? Get(string name) {
+        string key = name.ToLower();
+        return _values.ContainsKey(key) ? _values[key] : null;
+    }
+
+    public bool Contains(string name) => _values.ContainsKey(name.ToLower());
+
+    public bool Remove(string name) {
+        string key = name.ToLower();
+        if (!_values.ContainsKey(key)) return false;
+        _values.Remove(key);
+        _names.Remove(key);
+        return true;
+    }
+
+    public Dictionary<string, string> ToDictionary() {
+        var copy = new Dictionary<string, string>();
+        foreach (var kv in _values) {
+            string original = _names.ContainsKey(kv.Key) ? _names[kv.Key] : kv.Key;
+            copy[original] = kv.Value;
+        }
+        return copy;
+    }
+}
+
+/// Platform-agnostic incoming server request passed across IHttpServerBridge.
+public sealed class ServerRequest {
+    public string Method { get; }
+    public string RawPath { get; }
+    public string Path { get; }
+    public string QueryString { get; }
+    public string Body { get; }
+    public Dictionary<string, string> Headers { get; }
+    public Dictionary<string, string> QueryParams { get; }
+
+    public ServerRequest(string method, string path, string body = "") {
+        Method = method;
+        RawPath = path;
+        Body = body;
+        Headers = new Dictionary<string, string>();
+        QueryParams = new Dictionary<string, string>();
+
+        int qIdx = path.IndexOf("?");
+        if (qIdx >= 0) {
+            Path = path.Substring(0, qIdx);
+            QueryString = path.Substring(qIdx + 1);
+            ParseQueryString(QueryString, QueryParams);
+        } else {
+            Path = path;
+            QueryString = "";
+        }
+    }
+
+    public ServerRequest WithHeader(string name, string value) {
+        Headers[name] = value;
+        return this;
+    }
+
+    public string? GetHeader(string name) {
+        string lower = name.ToLower();
+        foreach (var kv in Headers) {
+            if (kv.Key.ToLower() == lower) return kv.Value;
+        }
+        return null;
+    }
+
+    static void ParseQueryString(string query, Dictionary<string, string> target) {
+        if (query.Length == 0) return;
+        var pairs = query.Split("&");
+        for (int i = 0; i < pairs.Length; i++) {
+            string pair = pairs[i];
+            if (pair.Length == 0) continue;
+            int eq = pair.IndexOf("=");
+            if (eq > 0) {
+                target[pair.Substring(0, eq)] = pair.Substring(eq + 1);
+            } else {
+                target[pair] = "";
+            }
+        }
+    }
+}
+
+/// Platform-agnostic outgoing server response returned to IHttpServerBridge.
+public sealed class ServerResponse {
+    public int StatusCode { get; }
+    public string ContentType { get; }
+    public string Body { get; }
+    public Dictionary<string, string> Headers { get; }
+
+    public ServerResponse(int statusCode, string contentType, string body) {
+        StatusCode = statusCode;
+        ContentType = contentType;
+        Body = body;
+        Headers = new Dictionary<string, string>();
+    }
+
+    public ServerResponse WithHeader(string name, string value) {
+        Headers[name] = value;
+        return this;
+    }
+
+    public static ServerResponse OkText(string body) =>
+        new ServerResponse(200, "text/plain; charset=utf-8", body);
+
+    public static ServerResponse OkHtml(string html) =>
+        new ServerResponse(200, "text/html; charset=utf-8", html);
+
+    public static ServerResponse OkJson(string json) =>
+        new ServerResponse(200, "application/json; charset=utf-8", json);
+
+    public static ServerResponse NoContent() =>
+        new ServerResponse(204, "text/plain; charset=utf-8", "");
+
+    public static ServerResponse BadRequest(string message = "Bad Request") =>
+        new ServerResponse(400, "text/plain; charset=utf-8", message);
+
+    public static ServerResponse Unauthorized(string message = "Unauthorized") =>
+        new ServerResponse(401, "text/plain; charset=utf-8", message);
+
+    public static ServerResponse NotFound(string message = "Not Found") =>
+        new ServerResponse(404, "text/plain; charset=utf-8", message);
+
+    public static ServerResponse InternalError(string message = "Internal Server Error") =>
+        new ServerResponse(500, "application/json; charset=utf-8", message);
+}
+
+/// Mutable per-request HTTP context passed through server middleware and route handlers.
+public sealed class HttpContext {
+    public ServerRequest Request { get; }
+    public IApp App { get; }
+    public ServerResponse? Response { get; set; }
+    public Dictionary<string, string> RouteParams { get; }
+    public Dictionary<string, string> QueryParams => Request.QueryParams;
+    public Dictionary<string, string> Items { get; }
+
+    public HttpContext(ServerRequest request, IApp app) {
+        Request = request;
+        App = app;
+        Response = null;
+        RouteParams = new Dictionary<string, string>();
+        Items = new Dictionary<string, string>();
+    }
+
+    public string? GetRouteParam(string name) =>
+        RouteParams.ContainsKey(name) ? RouteParams[name] : null;
+
+    public string? GetQueryParam(string name) =>
+        QueryParams.ContainsKey(name) ? QueryParams[name] : null;
+}
+
+/// Native / runtime transport bridge contract implemented under src/platforms/server/
+/// (e.g. z42.net TCP/HTTP/TLS listener or embedded test harness).
+public interface IHttpServerBridge {
+    bool IsListening { get; }
+    string ListenAddress { get; }
+
+    void Start(string address, Func<ServerRequest, ServerResponse> handler);
+    void Stop();
+}
+
+/// Deterministic in-memory HTTP server bridge for unit testing server apps without sockets.
+public sealed class InMemoryHttpServerBridge : IHttpServerBridge {
+    Func<ServerRequest, ServerResponse>? _handler;
+
+    public bool IsListening { get; private set; }
+    public string ListenAddress { get; private set; }
+
+    public InMemoryHttpServerBridge() {
+        _handler = null;
+        IsListening = false;
+        ListenAddress = "";
+    }
+
+    public void Start(string address, Func<ServerRequest, ServerResponse> handler) {
+        ListenAddress = address;
+        _handler = handler;
+        IsListening = true;
+    }
+
+    public void Stop() {
+        IsListening = false;
+        _handler = null;
+    }
+
+    public ServerResponse Simulate(ServerRequest request) {
+        var handler = _handler;
+        if (!IsListening || handler == null) {
+            return new ServerResponse(503, "text/plain; charset=utf-8", "Server not listening");
+        }
+        return handler(request);
+    }
+}

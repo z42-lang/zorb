@@ -1,0 +1,12 @@
+[project]
+name        = "zorb.rpc"
+version     = "0.1.0"
+kind        = "lib"
+description = "Independent full-stack RPC subsystem (contracts, codec, client, HTTP/in-memory transport, server dispatcher, middleware)."
+license     = "MIT"
+
+[dependencies]
+"zorb.core" = { path = "../../core/zorb.core" }
+
+[lints]
+"style.fnLinesHard" = "error"

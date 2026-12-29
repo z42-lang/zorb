@@ -1,0 +1,121 @@
+namespace Todo.Client;
+
+using Std.Collections;
+using Std.IO;
+using Zorb.Core;
+using Zorb.Rpc;
+using Zorb.UI;
+using Zorb.Render;
+using Zorb.Render.Html;
+using Zorb.App.Web;
+using Todo.Shared;
+
+/// Loopback todo store simulating the remote backend over HttpRpcTransport for offline client demos.
+sealed class LoopbackTodoBackend : ITodoService {
+    readonly List<TodoItem> _items = new List<TodoItem>();
+    int _nextId;
+
+    public LoopbackTodoBackend() {
+        _nextId = 1;
+        Add("Learn zorb full-stack RPC");
+    }
+
+    public List<TodoItem> List() => _items;
+
+    public TodoItem Add(string title) {
+        var item = new TodoItem($"{_nextId}", title.Trim(), false);
+        _nextId = _nextId + 1;
+        _items.Add(item);
+        return item;
+    }
+
+    public TodoItem Toggle(string id) {
+        for (int i = 0; i < _items.Count; i++) {
+            if (_items[i].Id == id) {
+                var next = new TodoItem(_items[i].Id, _items[i].Title, !_items[i].Completed);
+                _items[i] = next;
+                return next;
+            }
+        }
+        throw new Exception($"Todo '{id}' not found.");
+    }
+
+    public bool Remove(string id) {
+        for (int i = 0; i < _items.Count; i++) {
+            if (_items[i].Id == id) {
+                _items.RemoveAt(i);
+                return true;
+            }
+        }
+        return false;
+    }
+}
+
+sealed class TodoAppComponent : IComponent {
+    readonly ITodoService _todoApi;
+    readonly ISignal<int> _revision;
+    List<TodoItem> _items;
+
+    public TodoAppComponent(ITodoService todoApi) {
+        _todoApi = todoApi;
+        _items = todoApi.List();
+        _revision = new Signal<int>(1);
+    }
+
+    public void AddTodo(string title) {
+        _todoApi.Add(title);
+        _items = _todoApi.List();
+        _revision.Set(_revision.Value + 1);
+    }
+
+    public void ToggleTodo(string id) {
+        _todoApi.Toggle(id);
+        _items = _todoApi.List();
+        _revision.Set(_revision.Value + 1);
+    }
+
+    public UiNode Build(IBuildContext ctx) {
+        int rev = ctx.Watch(_revision);
+        var container = Ui.Column(
+            Ui.Heading($"zorb Full-Stack Todo ({_items.Count}, rev {rev})", 1));
+        for (int i = 0; i < _items.Count; i++) {
+            var item = _items[i];
+            string marker = item.Completed ? "[x]" : "[ ]";
+            container.Children.Add(Ui.Paragraph($"{marker} #{item.Id} {item.Title}").WithKey($"todo-{item.Id}"));
+        }
+        return container;
+    }
+}
+
+void Main() {
+    IRpcDispatcher dispatcher = new RpcDispatcher();
+    TodoServiceBinder.Bind(dispatcher, new LoopbackTodoBackend());
+
+    var sender = new FuncRpcHttpSender((url, ct, body, headers) => {
+        var parts = url.Substring("/rpc/".Length).Split("/");
+        var rpcRes = dispatcher.Dispatch(new RpcRequest(parts[0], parts[1], body));
+        return rpcRes.IsOk
+            ? new RpcHttpReply(200, rpcRes.Payload)
+            : new RpcHttpReply(400, rpcRes.ErrorMessage != null ? rpcRes.ErrorMessage : "error");
+    });
+
+    ITodoService api = new TodoServiceClient(new RpcClient(new HttpRpcTransport(sender, "/rpc")));
+    var root = new TodoAppComponent(api);
+    var dom = new InMemoryDomBridge();
+
+    var app = WebApp.CreateBuilder("fullstack-todo-client")
+        .UseDomBridge(dom)
+        .UseRenderConfig(RenderConfig.ForMode(RenderMode.Dom))
+        .UseRoot(root)
+        .Build();
+    app.Start();
+    Console.WriteLine($"[client] Initial DOM ops={dom.Operations.Count}");
+
+    root.AddTodo("Verify reactive Signal + RPC update");
+    root.ToggleTodo("1");
+    app.Host.Flush();
+    Console.WriteLine($"[client] Updated DOM ops={dom.Operations.Count}, backend={app.Host.ActiveBackendId}");
+
+    app.Stop();
+    app.Dispose();
+}

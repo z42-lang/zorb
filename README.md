@@ -35,8 +35,10 @@ Run the starter examples or scaffold a new app from the built-in templates:
 ```sh
 z42 run examples/hello-zorb
 z42 run examples/z42-site
+(cd examples/fullstack-todo/server && z42 run)
+(cd examples/fullstack-todo/client && z42 run)
 z42 run src/cli/zorb.cli/zorb.cli.z42.toml -- new list
-z42 run src/cli/zorb.cli/zorb.cli.z42.toml -- new site -n my-site
+z42 run src/cli/zorb.cli/zorb.cli.z42.toml -- new fullstack -n my-app
 ```
 
 ---
@@ -58,7 +60,8 @@ z42 run src/cli/zorb.cli/zorb.cli.z42.toml -- new site -n my-site
 zorb/
 ├── z42.workspace.toml         # Root z42 workspace manifest & 14-package explicit DAG
 ├── src/
-│   ├── core/                  # Pure primitives & RPC contracts (zorb.core, zorb.rpc)
+│   ├── core/                  # Pure language-level primitives (zorb.core)
+│   ├── rpc/                   # Independent full-stack RPC subsystem (zorb.rpc: contracts/codec/client/server)
 │   ├── ui/                    # Pure declarative UI, diff, theme & validation models (zorb.ui)
 │   ├── window/                # Cross-platform windowing, messages & event loop (zorb.window)
 │   ├── render/                # Rendering contracts (zorb.render) & 2 zero-runtime engines:
@@ -67,14 +70,14 @@ zorb/
 │   ├── runtime/               # Reactive UI runtime (zorb.runtime: UiHost, BatchScheduler, Reconciler, EventDispatcher, FocusManager)
 │   ├── app/                   # App kernel & per-type application assembly:
 │   │                          #   zorb.app        — UI-free kernel (IApp state machine, Config, DI, Router, Middleware, Storage, WorkerHost)
-│   │                          #   zorb.app.server — ServerApp, HttpRouter & RpcEndpoint (zero UI/Window/Render/Runtime/HTML)
+│   │                          #   zorb.app.server — ServerApp, EndpointRouter (RouteGroup/:param), Middleware, RpcEndpoint & HealthEndpoint (zero UI/HTML)
 │   │                          #   zorb.app.web    — WebApp & SiteApp (Window + Runtime + HTML/DOM + Graphics)
 │   │                          #   zorb.app.client — ClientApp, DesktopApp & MobileApp (Window + Runtime + Graphics, zero HTML)
 │   ├── platforms/             # Native host bridge placeholders (web, desktop, mobile, server)
 │   ├── cli/                   # Developer CLI & .NET-style template engine (zorb.cli, zorb.templates)
 │   ├── tests/                 # End-to-end & cross-platform integration tests
 │   └── benches/               # UI, RPC, and server performance benchmarks
-├── examples/                  # Companion starter (hello-zorb) & official homepage (z42-site)
+├── examples/                  # Starter (hello-zorb), homepage (z42-site), and full-stack E2E (fullstack-todo)
 ├── scripts/                   # Repo automation CLI (xtask, written in z42)
 ├── docs/                      # learn/ + reference/ + internals/ books & agent/ rules
 ├── .github/                   # CI workflows (delegating to xtask)

@@ -1,0 +1,16 @@
+[project]
+name        = "fullstack-todo.server"
+version     = "0.1.0"
+kind        = "exe"
+description = "Headless ServerApp implementing ITodoService over EndpointRouter + RpcEndpoint (zero UI/Render/HTML)."
+license     = "MIT"
+
+[dependencies]
+"fullstack-todo.shared" = { path = "../shared" }
+"zorb.core"             = { path = "../../../src/core/zorb.core" }
+"zorb.rpc"              = { path = "../../../src/rpc/zorb.rpc" }
+"zorb.app"              = { path = "../../../src/app/zorb.app" }
+"zorb.app.server"       = { path = "../../../src/app/zorb.app.server" }
+
+[lints]
+"style.fnLinesHard" = "error"

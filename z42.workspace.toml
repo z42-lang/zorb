@@ -1,7 +1,8 @@
 # zorb 根工作区清单
 #
 # 严格分层 14 包 DAG 依赖图（完全无环、按需组合、零跨层泄漏）：
-#   src/core/      → zorb.core (基础原语), zorb.rpc (RPC 契约)
+#   src/core/      → zorb.core (基础原语)
+#   src/rpc/       → zorb.rpc → zorb.core (独立全栈 RPC 子系统：contracts / codec / client / server)
 #   src/ui/        → zorb.ui → zorb.core (纯声明式 UI 数据模型与组件逻辑，零渲染/窗口/运行时依赖)
 #   src/window/    → zorb.window → zorb.core (跨平台窗口管理、输入消息与事件循环，零 UI/渲染/应用依赖)
 #   src/render/    → zorb.render → zorb.core, zorb.ui (纯渲染器契约与延迟注册表，零 runtime/app/window 依赖)
@@ -18,6 +19,7 @@
 [workspace]
 members = [
     "src/core/*",
+    "src/rpc/*",
     "src/ui/*",
     "src/window/*",
     "src/render/*",

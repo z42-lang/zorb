@@ -1,0 +1,20 @@
+[project]
+name        = "fullstack-todo.client"
+version     = "0.1.0"
+kind        = "exe"
+description = "Interactive WebApp client driving reactive Signal UI from typed ITodoService RPC calls."
+license     = "MIT"
+
+[dependencies]
+"fullstack-todo.shared" = { path = "../shared" }
+"zorb.core"             = { path = "../../../src/core/zorb.core" }
+"zorb.rpc"              = { path = "../../../src/rpc/zorb.rpc" }
+"zorb.app"              = { path = "../../../src/app/zorb.app" }
+"zorb.ui"               = { path = "../../../src/ui/zorb.ui" }
+"zorb.render"           = { path = "../../../src/render/zorb.render" }
+"zorb.render.html"      = { path = "../../../src/render/zorb.render.html" }
+"zorb.runtime"          = { path = "../../../src/runtime/zorb.runtime" }
+"zorb.app.web"          = { path = "../../../src/app/zorb.app.web" }
+
+[lints]
+"style.fnLinesHard" = "error"

@@ -1,0 +1,101 @@
+using Std.Collections;
+using Std.Harness;
+using Zorb.Rpc;
+
+sealed class AuthHeaderClientMiddleware : IRpcMiddleware {
+    readonly string _token;
+    public AuthHeaderClientMiddleware(string token) { _token = token; }
+    public void Invoke(RpcContext ctx, Action next) {
+        ctx.Request.WithHeader("Authorization", $"Bearer {_token}");
+        next();
+    }
+}
+
+sealed class RequireAuthServerMiddleware : IRpcMiddleware {
+    public void Invoke(RpcContext ctx, Action next) {
+        if (!ctx.Request.Metadata.ContainsKey("Authorization")) {
+            ctx.Response = RpcResponse.Error(RpcStatusCode.Unauthorized, "Missing auth header");
+            return;
+        }
+        ctx.AuthPrincipal = ctx.Request.Metadata["Authorization"];
+        next();
+    }
+}
+
+[Test]
+void RpcDispatcherAndInMemoryTransportRoundTripRequestsAndErrors() {
+    IRpcDispatcher dispatcher = new RpcDispatcher();
+    dispatcher.Register("Greeter", "Hello", req => RpcResponse.Ok($"Hello, {req.Payload}!"));
+
+    Assert.True(dispatcher.HasHandler("Greeter", "Hello"));
+    Assert.False(dispatcher.HasHandler("Greeter", "Missing"));
+    Assert.Equal(1, dispatcher.ListMethods().Count);
+
+    IRpcTransport transport = new InMemoryRpcTransport(dispatcher);
+    var okRes = transport.Send(new RpcRequest("Greeter", "Hello", "zorb"));
+    Assert.Equal("", okRes.ErrorMessage != null ? okRes.ErrorMessage : "");
+    Assert.Equal(RpcStatusCode.Ok, okRes.Status);
+    Assert.True(okRes.IsOk);
+    Assert.Equal("Hello, zorb!", okRes.Payload);
+
+    var missingRes = transport.Send(new RpcRequest("Greeter", "Missing", ""));
+    Assert.False(missingRes.IsOk);
+    Assert.Equal(RpcStatusCode.NotFound, missingRes.Status);
+    Assert.Equal("NOT_FOUND", missingRes.ErrorInfo.Code);
+}
+
+[Test]
+void RpcClientAndServerMiddlewarePropagateAuthAndCatchExceptions() {
+    IRpcDispatcher dispatcher = new RpcDispatcher()
+        .Use(new RequireAuthServerMiddleware())
+        .Register("Boom", "Fail", req => {
+            throw new Exception("handler blew up");
+        });
+    dispatcher.RegisterContext("Profile", "WhoAmI", ctx =>
+        RpcResponse.Ok(ctx.AuthPrincipal != null ? ctx.AuthPrincipal : "anon"));
+
+    IRpcTransport transport = new InMemoryRpcTransport(dispatcher);
+    IRpcClient anonClient = new RpcClient(transport);
+    var denied = anonClient.Call("Profile", "WhoAmI", "");
+    Assert.Equal(RpcStatusCode.Unauthorized, denied.Status);
+
+    IRpcClient authedClient = new RpcClient(transport)
+        .Use(new AuthHeaderClientMiddleware("secret-42"));
+    var who = authedClient.Call("Profile", "WhoAmI", "");
+    Assert.True(who.IsOk);
+    Assert.Equal("Bearer secret-42", who.Payload);
+
+    var boom = authedClient.Call("Boom", "Fail", "");
+    Assert.Equal(RpcStatusCode.InternalError, boom.Status);
+    Assert.Equal("UNHANDLED_EXCEPTION", boom.ErrorInfo.Code);
+    Assert.True(boom.ErrorMessage.Contains("blew up"));
+}
+
+[Test]
+void HttpRpcTransportAndWireFormatRoundTripOverSender() {
+    var sender = new FuncRpcHttpSender((url, ct, body, headers) => {
+        if (url == "/rpc/Todo/Add") {
+            var fields = RpcWireFormat.DecodeFields(body);
+            string title = fields.ContainsKey("title") ? fields["title"] : "";
+            var reply = new Dictionary<string, string>();
+            reply["id"] = "1";
+            reply["title"] = title;
+            return new RpcHttpReply(200, RpcWireFormat.EncodeFields(reply));
+        }
+        return new RpcHttpReply(404, "route not found");
+    });
+
+    IRpcTransport transport = new HttpRpcTransport(sender, "/rpc");
+    IRpcClient client = new RpcClient(transport);
+
+    var payload = new Dictionary<string, string>();
+    payload["title"] = "Ship \"Iteration 2\"";
+    var res = client.Call("Todo", "Add", RpcWireFormat.EncodeFields(payload));
+    Assert.True(res.IsOk);
+    var decoded = RpcWireFormat.DecodeFields(res.Payload);
+    Assert.Equal("1", decoded["id"]);
+    Assert.Equal("Ship \"Iteration 2\"", decoded["title"]);
+
+    var missing = client.Call("Todo", "Unknown", "{}");
+    Assert.Equal(RpcStatusCode.NotFound, missing.Status);
+}

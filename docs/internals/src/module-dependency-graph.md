@@ -13,7 +13,7 @@ flowchart TD
 
     subgraph L5["App Layer (src/app/) — 应用内核与各应用类型组装"]
         APP["zorb.app\nIApp(状态机) / IAppBuilder / IConfiguration / DI\nIRouter / IHostedService / IAppMiddleware / IStorageProvider"]
-        SRV["zorb.app.server\nServerApp / IHttpServerBridge / IHttpRouter / IRpcEndpoint\n(零 UI / 零 Window / 零 Render / 零 Runtime / 零 HTML)"]
+        SRV["zorb.app.server\nServerApp / EndpointRouter(:param+RouteGroup) / Exception+Cors+Logging\nRpcEndpoint / HealthEndpoint (零 UI/Window/Render/Runtime/HTML)"]
         WEB["zorb.app.web\nWebApp / SiteApp / IBrowserHistoryBridge / IWasmInteropBridge"]
         CLIENT["zorb.app.client\nClientApp / DesktopApp / MobileApp / OS Bridges\n(零 HTML)"]
     end
@@ -28,14 +28,14 @@ flowchart TD
         GFX["zorb.render.graphics\ncontext/ layout/ scene/ resources/ GraphicsRenderBackend\nIGraphicsContextFactory / IGraphicsSurface / LayoutHitTester"]
     end
 
-    subgraph L2["UI & Window Layer (src/ui/, src/window/) — 正交基础抽象"]
+    subgraph L2["UI, Window & RPC Layer (src/ui/, src/window/, src/rpc/) — 正交基础抽象"]
         UI["zorb.ui\nUiNode / UiStyle / VectorGraphic / DefaultUiDiffer(Keyed+RemovedProps)\nIComponent / IStatefulComponent / IBuildContext / ITheme / IValidator"]
         WIN["zorb.window\nIWindow / IWindowManager / IEventLoop\nWindowMessage / PointerInput / KeyInput / WheelInput"]
+        RPC["zorb.rpc (src/rpc/)\ncontracts(RpcError/RpcContext/Middleware) / codec / client(RpcClient+HttpRpcTransport) / server(RpcDispatcher)"]
     end
 
-    subgraph L1["Core Layer (src/core/) — 语言级原语与 RPC 契约"]
+    subgraph L1["Core Layer (src/core/) — 语言级原语"]
         CORE["zorb.core\nISignal / Computed / ISubscription\nIEventBus / IClock / IScheduler / ILogger"]
-        RPC["zorb.rpc\nIRpcService / IRpcCodec / IRpcTransport\nIRpcDispatcher / RpcRequest / RpcResponse"]
     end
 
     subgraph PLAT["Native Host Bridges (src/platforms/) — 原生桥接实现占位 (独立于托管 DAG)"]
@@ -95,7 +95,7 @@ flowchart TD
 | 层级 | 包名 | 命名空间 | 直接依赖 | 严禁依赖（含传递依赖红线） |
 |---|---|---|---|---|
 | `core` | `zorb.core` | `Zorb.Core` | *(无)* | 任何 UI / Window / Render / Runtime / App |
-| `core` | `zorb.rpc` | `Zorb.Rpc` | `zorb.core` | 任何 UI / Window / Render / Runtime / App |
+| `rpc` | `zorb.rpc` | `Zorb.Rpc` | `zorb.core` | 任何 UI / Window / Render / Runtime / App |
 | `ui` | `zorb.ui` | `Zorb.UI` | `zorb.core` | `zorb.window` / `zorb.render*` / `zorb.runtime` / `zorb.app*` |
 | `window` | `zorb.window` | `Zorb.Window` | `zorb.core` | `zorb.ui` / `zorb.render*` / `zorb.runtime` / `zorb.app*` |
 | `render` | `zorb.render` | `Zorb.Render` | `zorb.core`, `zorb.ui` | `zorb.runtime` / `zorb.window` / `zorb.app*` |

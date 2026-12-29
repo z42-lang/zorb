@@ -1,0 +1,13 @@
+[project]
+name        = "fullstack-todo.shared"
+version     = "0.1.0"
+kind        = "lib"
+description = "Shared RPC contract, DTOs, codec, and typed proxy for fullstack-todo (zero UI/Render/App deps)."
+license     = "MIT"
+
+[dependencies]
+"zorb.core" = { path = "../../../src/core/zorb.core" }
+"zorb.rpc"  = { path = "../../../src/rpc/zorb.rpc" }
+
+[lints]
+"style.fnLinesHard" = "error"
