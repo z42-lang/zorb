@@ -1,5 +1,0 @@
-namespace Zorb.Mobile;
-
-/// Mobile host entry point for iOS and Android zorb applications.
-public class MobileHost {
-}

@@ -1,0 +1,14 @@
+namespace Zorb.Desktop;
+
+using Zorb.Render;
+
+/// Native OS windowing contract implemented by Desktop native bindings (Rust/C ABI).
+public interface IWindowNativeBridge {
+    void SetTitle(string title);
+    void Resize(double width, double height);
+    void Close();
+}
+
+/// Native Desktop graphics surface contract (e.g. Skia / WGPU).
+public interface IDesktopGraphicsBridge : IGraphicsContext {
+}

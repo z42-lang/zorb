@@ -1,0 +1,79 @@
+using Std.Harness;
+using Zorb.Core;
+using Zorb.UI;
+using Zorb.Render;
+using Zorb.App;
+
+class StubPlatform : IPlatformAdapter {
+    public string PlatformName => "stub";
+    public int StartCount { get; private set; }
+    public int StopCount { get; private set; }
+
+    public void ConfigureRenderers(IRendererRegistry registry) {
+        registry.Register(() => new HeadlessRenderBackend("stub-headless", 100));
+        registry.Register(() => new HtmlSsrRenderBackend("stub-ssr", 50));
+    }
+
+    public void OnStart(IUiHost host) { StartCount = StartCount + 1; }
+    public void OnStop() { StopCount = StopCount + 1; }
+}
+
+class SamplePage : IComponent {
+    readonly string _title;
+
+    public SamplePage(string title) {
+        _title = title;
+    }
+
+    public UiNode Build(IBuildContext ctx) {
+        return Ui.Column(
+            Ui.Heading(_title, 1),
+            Ui.Text($"Backend: {ctx.ActiveBackendId}")
+        );
+    }
+}
+
+[Test]
+void AppBuilderAssemblesLifecycleRendererSwitchAndPageDocument() {
+    var platform = new StubPlatform();
+    IApp app = AppBuilder.Create("z42-site")
+        .UsePlatform(platform)
+        .UseRenderConfig(RenderConfig.ForMode(RenderMode.Headless))
+        .UseRoot(new SamplePage("Welcome to z42"))
+        .Build();
+
+    Assert.Equal(AppState.Created, app.State);
+    Assert.Equal("stub", app.PlatformName);
+    Assert.Equal("stub-headless", app.Host.ActiveBackendId);
+
+    app.Start();
+    Assert.Equal(AppState.Running, app.State);
+    Assert.Equal(1, platform.StartCount);
+
+    app.SwitchRenderer(RenderConfig.ForMode(RenderMode.Ssr));
+    Assert.Equal("stub-ssr", app.Host.ActiveBackendId);
+
+    var doc = new PageDocument("z42", "Full-stack language").AddStylesheet("/styles.css");
+    string html = app.RenderHtml(doc);
+    Assert.True(html.Contains("<!DOCTYPE html>"));
+    Assert.True(html.Contains("<title>z42</title>"));
+    Assert.True(html.Contains("<h1 data-zorb-path=\"0.0\">Welcome to z42</h1>"));
+
+    app.Stop();
+    Assert.Equal(AppState.Stopped, app.State);
+    Assert.Equal(1, platform.StopCount);
+}
+
+[Test]
+void DefaultRouterNavigatesAndUpdatesSignal() {
+    IRouter router = new DefaultRouter("/");
+    router.Register("/", () => new SamplePage("Home"));
+    router.Register("/playground", () => new SamplePage("Playground"));
+
+    Assert.Equal("/", router.CurrentPath.Value);
+    Assert.True(router.ResolveCurrent() != null);
+
+    Assert.True(router.Navigate("/playground"));
+    Assert.Equal("/playground", router.CurrentPath.Value);
+    Assert.False(router.Navigate("/missing"));
+}

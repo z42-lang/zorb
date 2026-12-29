@@ -1,7 +1,7 @@
 using Std.IO;
 using Zorb.Core;
 using Zorb.UI;
-using Zorb.Render;
+using Zorb.App;
 using Zorb.Web;
 
 /// Pure data-driven Counter component: programs only against IBuildContext & ISignal<int>.
@@ -28,27 +28,29 @@ class CounterApp : IComponent {
 void Main() {
     var domBridge = new InMemoryDomBridge();
     var canvasBridge = new InMemoryCanvas2DBridge();
-    var app = new CounterApp();
+    var root = new CounterApp();
 
-    // 1. Dynamically start in Web DOM mode via opaque IUiHost
-    IUiHost host = WebHost.CreateHost(app, RenderConfig.ForMode(RenderMode.Dom), domBridge, canvasBridge);
-    host.Mount();
-    Console.WriteLine($"Active backend: {host.ActiveBackendId} (DOM ops: {domBridge.Operations.Count})");
+    // 1. Assemble app through opaque IAppBuilder + IPlatformAdapter
+    IApp app = AppBuilder.Create("hello-zorb")
+        .UsePlatform(WebHost.CreatePlatform(domBridge, canvasBridge))
+        .UseRenderConfig(RenderConfig.ForMode(RenderMode.Dom))
+        .UseRoot(root)
+        .Build();
+
+    app.Start();
+    Console.WriteLine($"Platform={app.PlatformName} Backend={app.Host.ActiveBackendId} (DOM ops: {domBridge.Operations.Count})");
 
     // 2. Click button at path "0.2" -> mutates ISignal<int> -> incremental DOM text patch
-    host.DispatchEvent("0.2", UiEvent.Click());
-    Console.WriteLine($"After click -> Count={app.Count.Value} (DOM ops: {domBridge.Operations.Count})");
+    app.Host.DispatchEvent("0.2", UiEvent.Click());
+    Console.WriteLine($"After click -> Count={root.Count.Value} (DOM ops: {domBridge.Operations.Count})");
 
     // 3. Dynamically switch to Web Graphics (Canvas2D) mode at runtime without losing state
-    host.SwitchBackend(RenderConfig.ForMode(RenderMode.Graphics).WithViewport(800.0, 600.0, 2.0));
-    Console.WriteLine($"Switched backend: {host.ActiveBackendId} (Count={app.Count.Value}, Draw calls: {canvasBridge.DrawCalls.Count})");
+    app.SwitchRenderer(RenderConfig.ForMode(RenderMode.Graphics).WithViewport(800.0, 600.0, 2.0));
+    Console.WriteLine($"Switched backend: {app.Host.ActiveBackendId} (Count={root.Count.Value}, Draw calls: {canvasBridge.DrawCalls.Count})");
 
-    // 4. Render the same live tree via SSR HTML renderer (for official site / static pages)
-    ISsrRenderer ssr = new HtmlSsrRenderBackend();
-    var tree = host.CurrentTree;
-    if (tree != null) {
-        Console.WriteLine($"SSR HTML: {ssr.RenderToString(tree)}");
-    }
+    // 4. Emit full HTML5 page via PageDocument
+    var doc = new PageDocument("hello-zorb", "zorb starter app");
+    Console.WriteLine($"SSR HTML length: {app.RenderHtml(doc).Length} bytes");
 
-    host.Dispose();
+    app.Stop();
 }

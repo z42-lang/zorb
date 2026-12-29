@@ -35,6 +35,7 @@
 2. **跨包 `public const` 静态字段访问**：`public const string Current = "0.1.0"` 跨包访问报 `E0401: no static member`，目前以静态属性替代。
 3. **`union` 进入跨包接口与泛型签名（`E0501`）**：`List<DrawCommand>` 与接口方法参数 `DispatchEvent(string, UiEvent)` 使用 `union` 时报 `E0501: union values in exported/interface/generic signatures require runtime type metadata`，目前以 `sealed class + enum` 替代。
 4. **泛型方法参数经接口子类型推断**：`Computed<T>.DependOn<TDep>(IReadOnlySignal<TDep>)` 传入 `ISignal<int>` 时无法自动推断 `TDep = int`，目前需显式写 `.DependOn<int>(sig)`。
+5. **接口方法默认参数调用**：经接口变量调用带默认参数的方法（如 `IPageDocument.RenderHtml(tree)` 省略 `ISsrRenderer? renderer = null`）时未自动补齐默认实参，运行期触发 `MissingSymbolException`（参数个数不匹配）。
 
 ### B. `@z42/wasm` 浏览器宿主互操作（Playground 实时 DOM / Canvas 渲染前置）
 5. **WASM ↔ JS 双向宿主函数注册与字符串/字节流编组**：当前 `@z42/wasm` 的 `Z42VM.invoke` 仅支持 `null | boolean | number | bigint` 标量编组，尚无 JS 宿主函数回调注册与字符串/字节数组双向传递。为支撑 `zorb.web` 的真实 `BrowserDomBridge` / `BrowserCanvas2DBridge` 以及 Playground 编辑器事件回传，需在 `z42` 的 `workload/wasm` 补充宿主调用桥（例如按命令缓冲批处理传输 `UiPatch` / `DrawCommand` 与 DOM 事件）。

@@ -1,0 +1,26 @@
+namespace Zorb.Web;
+
+using Zorb.UI;
+
+/// Native DOM interop contract implemented by the Web/WASM host (or in-memory test bridge).
+public interface IDomBridge {
+    void MountElement(string path, string tagName, string? text, UiStyle style);
+    void UpdateText(string path, string? text);
+    void UpdateStyle(string path, UiStyle style);
+    void SetAttribute(string path, string name, string value);
+    void RemoveElement(string path);
+    void ClearRoot();
+}
+
+/// Native Canvas2D / WebGPU graphics interop contract implemented by the Web/WASM host.
+public interface ICanvas2DBridge {
+    void Resize(double width, double height, double devicePixelRatio);
+    void Clear(Color color);
+    void FillRect(Rect bounds, Color color, double borderRadius);
+    void StrokeRect(Rect bounds, Color color, double strokeWidth, double borderRadius);
+    void DrawText(string text, double x, double y, double fontSize, Color color);
+    void PushClip(Rect bounds);
+    void PopClip();
+    void Flush();
+    void Dispose();
+}

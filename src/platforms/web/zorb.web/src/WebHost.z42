@@ -1,0 +1,82 @@
+namespace Zorb.Web;
+
+using Zorb.Core;
+using Zorb.UI;
+using Zorb.Render;
+using Zorb.App;
+
+/// IPlatformAdapter implementation for the Web / WASM target.
+/// Registers DOM ("web-dom"), Graphics ("web-canvas"), and SSR ("ssr-html") backends.
+public sealed class WebPlatformAdapter : IPlatformAdapter {
+    readonly IDomBridge? _domBridge;
+    readonly ICanvas2DBridge? _canvasBridge;
+    readonly ILayoutEngine? _layoutEngine;
+    readonly ISceneBuilder? _sceneBuilder;
+
+    public string PlatformName => "web";
+
+    public WebPlatformAdapter(
+        IDomBridge? domBridge = null,
+        ICanvas2DBridge? canvasBridge = null,
+        ILayoutEngine? layoutEngine = null,
+        ISceneBuilder? sceneBuilder = null) {
+        _domBridge = domBridge;
+        _canvasBridge = canvasBridge;
+        _layoutEngine = layoutEngine;
+        _sceneBuilder = sceneBuilder;
+    }
+
+    public void ConfigureRenderers(IRendererRegistry registry) {
+        var domBridge = _domBridge;
+        var canvasBridge = _canvasBridge;
+        var layoutEngine = _layoutEngine;
+        var sceneBuilder = _sceneBuilder;
+        registry.Register(() => new WebDomBackend(domBridge, 100));
+        registry.Register(() => new GraphicsRenderBackend(
+            "web-canvas",
+            new WebCanvasGraphicsContext(canvasBridge),
+            80,
+            layoutEngine,
+            sceneBuilder));
+        registry.Register(() => new HtmlSsrRenderBackend("ssr-html", 40));
+    }
+
+    public void OnStart(IUiHost host) { }
+    public void OnStop() { }
+}
+
+/// Browser / WASM host bootstrapper returning opaque interfaces (IRendererRegistry / IUiHost / IPlatformAdapter).
+public static class WebHost {
+    public static string DomBackendId => "web-dom";
+    public static string CanvasBackendId => "web-canvas";
+    public static string SsrBackendId => "ssr-html";
+
+    public static IPlatformAdapter CreatePlatform(
+        IDomBridge? domBridge = null,
+        ICanvas2DBridge? canvasBridge = null,
+        ILayoutEngine? layoutEngine = null,
+        ISceneBuilder? sceneBuilder = null) {
+        return new WebPlatformAdapter(domBridge, canvasBridge, layoutEngine, sceneBuilder);
+    }
+
+    public static IRendererRegistry CreateDefaultRegistry(
+        IDomBridge? domBridge = null,
+        ICanvas2DBridge? canvasBridge = null,
+        ILayoutEngine? layoutEngine = null,
+        ISceneBuilder? sceneBuilder = null) {
+        IRendererRegistry registry = new RendererRegistry();
+        CreatePlatform(domBridge, canvasBridge, layoutEngine, sceneBuilder).ConfigureRenderers(registry);
+        return registry;
+    }
+
+    public static IUiHost CreateHost(
+        IComponent rootComponent,
+        RenderConfig? config = null,
+        IDomBridge? domBridge = null,
+        ICanvas2DBridge? canvasBridge = null,
+        IUiDiffer? differ = null) {
+        var effectiveConfig = config != null ? config : RenderConfig.Auto();
+        var registry = CreateDefaultRegistry(domBridge, canvasBridge);
+        return UiHost.Create(rootComponent, registry, effectiveConfig, differ);
+    }
+}

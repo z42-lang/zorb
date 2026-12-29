@@ -2,11 +2,12 @@
 name        = "hello-zorb"
 version     = "0.1.0"
 kind        = "exe"
-description = "Starter example demonstrating data/rendering separation and dynamic DOM <-> Graphics <-> SSR backend switching."
+description = "Starter example demonstrating IApp, data/rendering separation, and dynamic DOM <-> Graphics <-> SSR switching."
 license     = "MIT"
 
 [dependencies]
 "zorb.core"   = { path = "../../src/core/zorb.core" }
 "zorb.ui"     = { path = "../../src/core/zorb.ui" }
 "zorb.render" = { path = "../../src/render/zorb.render" }
-"zorb.web"    = { path = "../../src/platforms/zorb.web" }
+"zorb.app"    = { path = "../../src/app/zorb.app" }
+"zorb.web"    = { path = "../../src/platforms/web/zorb.web" }

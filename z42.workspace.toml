@@ -1,18 +1,22 @@
 # zorb 根工作区清单
 #
-# 统一管理核心框架包、渲染运行时包、服务端包、各平台适配包与开发者 CLI。
-# 成员之间的直接包依赖声明在 [workspace.build.graph]，保证依赖图严格无环（DAG）：
-#   zorb.core  ←  zorb.ui / zorb.rpc
-#   zorb.render → zorb.core, zorb.ui
-#   zorb.server / zorb.web / zorb.desktop / zorb.mobile → zorb.core, zorb.ui, zorb.rpc, zorb.render
-#   zorb.cli → zorb.core
+# 分层 DAG 依赖图：
+#   src/core/      → zorb.core ← zorb.ui / zorb.rpc
+#   src/render/    → zorb.render → zorb.core, zorb.ui
+#   src/app/       → zorb.app → zorb.core, zorb.ui, zorb.render
+#   src/server/    → zorb.server → zorb.core, zorb.ui, zorb.rpc, zorb.render, zorb.app
+#   src/platforms/ → web / desktop / mobile（各自包含 z42 托管包 + native/ 原生接口实现）
+#   src/cli/       → zorb.cli → zorb.core
 
 [workspace]
 members = [
     "src/core/*",
     "src/render/*",
+    "src/app/*",
     "src/server/*",
-    "src/platforms/*",
+    "src/platforms/web/zorb.web",
+    "src/platforms/desktop/zorb.desktop",
+    "src/platforms/mobile/zorb.mobile",
     "src/cli/*",
 ]
 default_members = [
@@ -20,6 +24,7 @@ default_members = [
     "zorb.ui",
     "zorb.rpc",
     "zorb.render",
+    "zorb.app",
     "zorb.server",
     "zorb.web",
     "zorb.desktop",
@@ -36,8 +41,9 @@ cache_dir  = "${output_dir}/cache"
 "zorb.ui"      = ["zorb.core"]
 "zorb.rpc"     = ["zorb.core"]
 "zorb.render"  = ["zorb.core", "zorb.ui"]
-"zorb.server"  = ["zorb.core", "zorb.ui", "zorb.rpc", "zorb.render"]
-"zorb.web"     = ["zorb.core", "zorb.ui", "zorb.rpc", "zorb.render"]
-"zorb.desktop" = ["zorb.core", "zorb.ui", "zorb.rpc", "zorb.render"]
-"zorb.mobile"  = ["zorb.core", "zorb.ui", "zorb.rpc", "zorb.render"]
+"zorb.app"     = ["zorb.core", "zorb.ui", "zorb.render"]
+"zorb.server"  = ["zorb.core", "zorb.ui", "zorb.rpc", "zorb.render", "zorb.app"]
+"zorb.web"     = ["zorb.core", "zorb.ui", "zorb.rpc", "zorb.render", "zorb.app"]
+"zorb.desktop" = ["zorb.core", "zorb.ui", "zorb.rpc", "zorb.render", "zorb.app"]
+"zorb.mobile"  = ["zorb.core", "zorb.ui", "zorb.rpc", "zorb.render", "zorb.app"]
 "zorb.cli"     = ["zorb.core"]

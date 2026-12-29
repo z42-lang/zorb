@@ -5,17 +5,6 @@ using Zorb.Core;
 using Zorb.UI;
 using Zorb.Render;
 
-/// Low-level DOM bridge contract.
-/// In browser-wasm this binds to JS DOM APIs; in tests InMemoryDomBridge records operations.
-public interface IDomBridge {
-    void MountElement(string path, string tagName, string? text, UiStyle style);
-    void UpdateText(string path, string? text);
-    void UpdateStyle(string path, UiStyle style);
-    void SetAttribute(string path, string name, string value);
-    void RemoveElement(string path);
-    void ClearRoot();
-}
-
 /// Deterministic in-memory DOM bridge for unit testing and diagnostics.
 public sealed class InMemoryDomBridge : IDomBridge {
     public List<string> Operations { get; }

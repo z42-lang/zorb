@@ -1,5 +1,0 @@
-namespace Zorb.Desktop;
-
-/// Desktop host entry point for zorb applications.
-public class DesktopHost {
-}

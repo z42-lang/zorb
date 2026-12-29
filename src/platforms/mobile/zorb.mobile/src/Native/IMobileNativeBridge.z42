@@ -1,0 +1,13 @@
+namespace Zorb.Mobile;
+
+using Zorb.Render;
+
+/// Native Mobile lifecycle contract implemented by iOS (Swift) / Android (Kotlin) host shells.
+public interface IMobileLifecycleBridge {
+    void OnResume();
+    void OnPause();
+}
+
+/// Native Mobile graphics surface contract (e.g. Metal / Vulkan / Skia).
+public interface IMobileSurfaceBridge : IGraphicsContext {
+}
