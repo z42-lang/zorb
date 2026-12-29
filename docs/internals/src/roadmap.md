@@ -7,21 +7,21 @@
 ### 1.1 官网（SSG / SSR 优先）— 已完成 `examples/z42-site` 原型并可导出完整静态站点
 - 已通过 `src/ui/zorb.ui` 声明式语义组件（`Ui.Header` / `Ui.Nav` / `Ui.Main` / `Ui.Section` / `Ui.Footer` / `Ui.HeadingNodes` / `Ui.ParagraphNodes` / `Ui.CodeBlock` / `Ui.Icon(VectorGraphic)`）完整重建 `z42-lang.github.io` 首页，页面组件零 HTML 字符串拼接。
 - 已将 HTML 渲染实现独立为 `src/render/zorb.render.html`（零 `zorb.app` 依赖）：`HtmlDocument`（`MetaTag`/`LinkTag`/`ScriptTag`、OG/Twitter、Favicon、SSG 净输出）、`HtmlRenderBackend` 与 `IStaticSiteExporter` / `StaticSiteExporter`——`site` 模板无需依赖 DOM/Canvas 或 Server。
-- 已验证 `examples/z42-site` 纯 SSG 导出（`index.html` / `styles.css` / `script.js` / `.nojekyll`），同时 `examples/hello-zorb` 验证了 `WebApp` 下 `DomRenderBackend`（DOM）↔ `CanvasRenderBackend`（Canvas2D）↔ `HtmlRenderBackend`（HTML SSR）的动态热切换。
+- 已验证 `examples/z42-site` 纯 SSG 导出（`index.html` / `styles.css` / `script.js` / `.nojekyll`），同时 `examples/hello-zorb` 验证了 `WebApp` 下 `DomRenderBackend`（DOM）↔ `GraphicsRenderBackend`（Canvas2D/WebGPU）↔ `HtmlRenderBackend`（HTML SSR）的动态热切换。
 
-### 1.2 Playground（Web 交互 + 动态切换 DOM / Canvas 渲染）
-- 依托 `zorb.ui` + `zorb.render` + `zorb.app.web` 构建编辑器、示例切换、运行输出与渲染模式切换器（DOM ↔ Canvas2D）。
+### 1.2 Playground（Web 交互 + 动态切换 DOM / GPU 图形渲染）
+- 依托 `zorb.ui` + `zorb.render.html` + `zorb.render.graphics` + `zorb.app.web` 构建编辑器、示例切换、运行输出与渲染模式切换器（DOM ↔ Canvas2D/WebGPU）。
 - 通过 `@z42/wasm` 的 `Z42VM`（`mountFile` / `evalIn` / `stdoutHandler` / `stderrHandler`）在浏览器端执行用户输入的 z42 代码。
-- 在 `src/platforms/web/` 实现 `IDomBridge` 与 `ICanvas2DBridge` 的浏览器宿主桥，把 `UiPatch` / `DrawCommand` 落到真实 DOM 与 `<canvas>`。
+- 在 `src/platforms/web/` 实现 `IDomBridge` 与 `IGraphicsContext`（Canvas2D/WebGPU）的浏览器宿主桥，把 `UiPatch` / `DrawCommand` 落到真实 DOM 与 `<canvas>`。
 
 ## 里程碑 2：全栈 RPC 与 Server 应用
 
 - 在 `zorb.rpc` 定义强类型服务契约、编解码与传输接口（`IRpcCodec`、`IRpcTransport`）。
 - 在 `src/app/zorb.app.server` 将 Server 作为零 UI 依赖的统一 `IApp` 应用（`ServerApp` + `IHttpServerBridge`），并在 `src/platforms/server/` 对接 `z42.net`（HTTP / WebSocket / SSE）实现路由、中间件与 RPC 派发，需要 SSR 时再按需组合 `zorb.render.html`。
 
-## 里程碑 3：Native（Desktop / Mobile）与平台类库交互导出绑定
+## 里程碑 3：Client（Desktop / Mobile）与平台类库交互导出绑定
 
-- `src/app/zorb.app.native`（`DesktopApp` / `MobileApp`）对接 `src/platforms/desktop/` 与 `src/platforms/mobile/` 原生窗口、生命周期与 `IGraphicsContext`（Skia / WGPU / Metal / Vulkan）或原生控件后端。
+- `src/app/zorb.app.client`（`DesktopApp` / `MobileApp`）复用 `zorb.render.graphics`，对接 `src/platforms/desktop/` 与 `src/platforms/mobile/` 原生窗口、生命周期与 `IGraphicsContext`（Skia / WGPU / Metal / Vulkan）。
 - 平台类库交互与导出绑定机制与 `z42` 工具链协同演进。
 
 ---

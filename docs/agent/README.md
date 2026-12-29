@@ -10,8 +10,8 @@
 |---|---|---|
 | 框架基础（core / rpc） | [src/core](../../src/core/README.md) | [internals](../../docs/internals/src/README.md) · [architecture](rules/architecture.md) |
 | 声明式 UI 模型（ui） | [src/ui](../../src/ui/README.md) | [rendering-architecture](../../docs/internals/src/rendering-architecture.md) · [architecture](rules/architecture.md) |
-| 渲染抽象与实现（render / html / dom / canvas） | [src/render](../../src/render/README.md) | [rendering-architecture](../../docs/internals/src/rendering-architecture.md) · [architecture](rules/architecture.md) |
-| 应用内核与各应用类型（app / server / web / native） | [src/app](../../src/app/README.md) | [architecture](rules/architecture.md) |
+| 渲染抽象与引擎（render / html / graphics） | [src/render](../../src/render/README.md) | [rendering-architecture](../../docs/internals/src/rendering-architecture.md) · [architecture](rules/architecture.md) |
+| 应用内核与各应用类型（app / server / web / client） | [src/app](../../src/app/README.md) | [architecture](rules/architecture.md) |
 | 原生宿主桥接占位（web / desktop / mobile / server） | [src/platforms](../../src/platforms/README.md) | [internals](../../docs/internals/src/README.md) · [architecture](rules/architecture.md) |
 | 开发者 CLI | [src/cli](../../src/cli/README.md) | [reference](../../docs/reference/src/README.md) |
 | 端到端测试 / 基准 | [src/tests](../../src/tests/README.md) · [src/benches](../../src/benches/README.md) | [workflow](rules/workflow.md) |

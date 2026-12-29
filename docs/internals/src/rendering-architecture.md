@@ -36,29 +36,28 @@
 |---|---|---|---|
 | `src/core/zorb.core` (`Zorb.Core`) | `ISubscription`、`IReadOnlySignal<T>`、`ISignal<T>` | `CallbackSubscription`、`SubscriptionBag`、`Signal<T>`、`Computed<T>` | 零 UI、零 `RenderConfig`、零 `AppConfig`、零平台宿主依赖 |
 | `src/ui/zorb.ui` (`Zorb.UI`) | `IBuildContext`、`IComponent`、`IUiDiffer` | `UiNode`、`UiStyle`、`VectorGraphic`、`UiEvent`、`UiPatch`、`DefaultUiDiffer` | 仅依赖 `zorb.core`；零渲染配置、零 HTML、零后端依赖 |
-| `src/render/zorb.render` (`Zorb.Render`) | `IRenderBackend`、`ITextRenderer`、`IRendererRegistry`、`IUiHost`、`ILayoutEngine`、`ISceneBuilder`、`IGraphicsContext` | `RenderConfig`、`RendererRegistry`、`UiHost`、`FlowLayoutEngine`、`DefaultSceneBuilder`、`GraphicsRenderBackend`、`HeadlessRenderBackend` | 零 `zorb.app` 依赖；不感知具体 HTML / DOM / Canvas / Skia |
-| `src/render/zorb.render.html` (`Zorb.Render.Html`) | `IHtmlRenderer`、`IHtmlDocument`、`IStaticSiteExporter` | `HtmlRenderBackend`、`HtmlDocument`、`MetaTag`、`LinkTag`、`ScriptTag`、`StaticSiteExporter` | 零 `zorb.app` / DOM / Canvas 依赖 |
-| `src/render/zorb.render.dom` (`Zorb.Render.Dom`) | `IDomBridge` | `DomRenderBackend`、`InMemoryDomBridge` | 零 `zorb.app` 依赖 |
-| `src/render/zorb.render.canvas` (`Zorb.Render.Canvas`) | `ICanvas2DBridge` | `CanvasGraphicsContext`、`CanvasRenderBackend`、`InMemoryCanvas2DBridge` | 零 `zorb.app` 依赖 |
+| `src/render/zorb.render` (`Zorb.Render`) | `IRenderBackend`、`ITextRenderer`、`IRendererRegistry`、`IUiHost` | `RenderConfig`、`RendererRegistry`、`UiHost`、`HeadlessRenderBackend` | 零 `zorb.app` 依赖；纯抽象，不感知 HTML 或具体图形管线 |
+| `src/render/zorb.render.html` (`Zorb.Render.Html`) | `IHtmlRenderer`、`IDomBridge`、`IHtmlDocument`、`IStaticSiteExporter` | `HtmlRenderBackend`、`DomRenderBackend`、`InMemoryDomBridge`、`HtmlDocument`、`MetaTag`、`StaticSiteExporter` | 零 `zorb.app` 依赖；HTML SSR 与 DOM 共用同一套语义标签映射 |
+| `src/render/zorb.render.graphics` (`Zorb.Render.Graphics`) | `IGraphicsContext`、`ILayoutEngine`、`ISceneBuilder` | `GraphicsApiKind`、`DrawCommand`、`FlowLayoutEngine`、`DefaultSceneBuilder`、`GraphicsRenderBackend`、`InMemoryGraphicsContext` | 零 `zorb.app` / HTML 依赖；Web（Canvas2D/WebGPU）、Desktop（Skia/WGPU）、Mobile（Metal/Vulkan）共用同一管线 |
 | `src/app/zorb.app` (`Zorb.App`) | `IApp`、`IAppBuilder`、`IAppFeature`、`IPlatformAdapter`、`IConfiguration`、`IServiceRegistry`、`IRouter<T>` | `AppConfig`、`ZorbApp`、`AppBuilder`、`DefaultRouter<T>`、`WorkerHost` | 仅依赖 `zorb.core`；零 UI、零渲染、零 HTML |
 | `src/app/zorb.app.server` (`Zorb.App.Server`) | `IHttpServerBridge`、`ServerRequest`、`ServerResponse` | `ServerApp`、`ServerAppBuilder`、`InMemoryHttpServerBridge` | 仅依赖 `zorb.core` / `zorb.rpc` / `zorb.app`；纯后端零 UI / 零 HTML |
-| `src/app/zorb.app.web` (`Zorb.App.Web`) | `WebApp`、`WebAppBuilder`、`SiteApp` | 组装 `zorb.app` + `dom` / `canvas` / `html` 后端，支持运行期切换 | 不把 Web 类型泄漏到下层包 |
-| `src/app/zorb.app.native` (`Zorb.App.Native`) | `INativeWindowBridge`、`INativeLifecycleBridge`、`INativeGraphicsBridge` | `NativeApp`、`DesktopApp`、`MobileApp` | 覆盖 Desktop 与 Mobile，零 Web / 零 HTML 依赖 |
+| `src/app/zorb.app.web` (`Zorb.App.Web`) | `WebApp`、`WebAppBuilder`、`SiteApp` | 组装 `zorb.app` + `zorb.render.html`（DOM/SSR）+ `zorb.render.graphics`（Canvas2D/WebGPU） | 不把 Web 类型泄漏到下层包 |
+| `src/app/zorb.app.client` (`Zorb.App.Client`) | `IClientWindowBridge`、`IClientLifecycleBridge` | `ClientApp`、`DesktopApp`、`MobileApp`（组装 `zorb.app` + `zorb.render.graphics`） | 覆盖 Desktop 与 Mobile，零 HTML 依赖 |
 | `src/platforms/` | 原生宿主桥接占位（`web/`、`desktop/`、`mobile/`、`server/`） | 后续填充 JS/WASM、Rust/C ABI、Swift/Kotlin、`z42.net` 真实桥接 | 与托管包物理隔离 |
 
 ## 3. 动态配置与热切换机制
 
 `RenderConfig` 决定运行期激活哪一个渲染后端：
 
-1. **精确指定**：`PreferredBackend` 非空（如 `"dom"`、`"canvas"`、`"html"`）时，按 `Id` 精确匹配并检查 `IsAvailable()`。
+1. **精确指定**：`PreferredBackend` 非空（如 `"dom"`、`"graphics"`、`"html"`）时，按 `Id` 精确匹配并检查 `IsAvailable()`。
 2. **按模式匹配**：`Mode != RenderMode.Auto`（如 `RenderMode.Dom`、`RenderMode.Graphics`、`RenderMode.Ssr`、`RenderMode.Headless`）时，在匹配且可用的后端中选 `Priority` 最高者。
 3. **自动选择**：`RenderMode.Auto` 时，在所有可用后端中按 `Priority` 降序选择。
 
-因为组件状态完全保存在 `Signal<T>` 中、`UiHost` 持有与渲染器无关的组件树，调用 `UiHost.SwitchBackend(newConfig)`（或 `WebApp.SwitchRenderer(newConfig)` / `NativeApp.SwitchRenderer(newConfig)`）可以在不丢失任何应用状态的前提下，动态销毁旧后端并向新后端重放 `Mount` 补丁（例如 Web 端在 DOM 渲染与 Canvas 图形渲染之间动态切换）。
+因为组件状态完全保存在 `Signal<T>` 中、`UiHost` 持有与渲染器无关的组件树，调用 `UiHost.SwitchBackend(newConfig)`（或 `WebApp.SwitchRenderer(newConfig)` / `ClientApp.SwitchRenderer(newConfig)`）可以在不丢失任何应用状态的前提下，动态销毁旧后端并向新后端重放 `Mount` 补丁（例如 Web 端在 DOM 渲染与 GPU/Canvas 图形渲染之间动态切换）。
 
-## 4. 图形 API 统一管线
+## 4. 统一 GPU / 图形 API 管线（`zorb.render.graphics`）
 
-为了避免 Web（Canvas2D/WebGPU）、Desktop（Skia/WGPU）、Mobile（Metal/Vulkan）重复实现布局与控件绘制逻辑，`zorb.render` 提供通用的 `GraphicsRenderBackend`：
+为了避免 Web（Canvas2D/WebGPU）、Desktop（Skia/WGPU）、Mobile（Metal/Vulkan）重复实现布局与控件绘制逻辑，`zorb.render.graphics` 提供全平台统一的 `GraphicsRenderBackend`：
 
 - 维护保留树（retained `UiNode`）
 - 委托 `ILayoutEngine` 执行平台无关的布局计算（输出各节点 `LayoutBox`）

@@ -1,9 +1,21 @@
-namespace Zorb.Render;
+namespace Zorb.Render.Graphics;
 
 using Std.Collections;
 using Zorb.UI;
 
-/// Discriminator for backend-agnostic 2D drawing commands.
+/// Underlying GPU / 2D graphics API backing an IGraphicsContext implementation.
+/// All platforms share the exact same layout & scene pipeline; only the backend API differs.
+public enum GraphicsApiKind {
+    Canvas2D,
+    WebGpu,
+    Skia,
+    Wgpu,
+    Metal,
+    Vulkan,
+    Custom
+}
+
+/// Discriminator for backend-agnostic 2D / GPU drawing commands.
 public enum DrawCommandKind {
     Clear,
     FillRect,
@@ -13,7 +25,7 @@ public enum DrawCommandKind {
     PopClip
 }
 
-/// Low-level, backend-agnostic 2D drawing command emitted by ISceneBuilder.
+/// Low-level, backend-agnostic drawing command emitted by ISceneBuilder.
 public sealed class DrawCommand {
     public DrawCommandKind Kind { get; }
     public Rect Bounds { get; }
@@ -65,13 +77,70 @@ public sealed class DrawCommand {
         new DrawCommand(DrawCommandKind.PopClip, Rect.Zero, Color.Transparent);
 }
 
-/// Minimal graphics surface contract implemented by platform backends
-/// (e.g. Web Canvas2D/WebGPU, Desktop Skia/WGPU, Mobile Metal/Vulkan).
+/// Unified graphics / GPU surface contract implemented per platform API under src/platforms/
+/// (Web: Canvas2D/WebGPU; Desktop: Skia/WGPU; Mobile: Metal/Vulkan/Skia).
 public interface IGraphicsContext {
+    GraphicsApiKind ApiKind { get; }
     void BeginFrame(double width, double height, double devicePixelRatio);
     void Execute(DrawCommand command);
     void EndFrame();
     void Dispose();
+}
+
+/// Deterministic in-memory graphics context recording draw calls for any GraphicsApiKind.
+public sealed class InMemoryGraphicsContext : IGraphicsContext {
+    public GraphicsApiKind ApiKind { get; }
+    public List<string> DrawCalls { get; }
+    public int FrameCount { get; private set; }
+    public bool Disposed { get; private set; }
+
+    public InMemoryGraphicsContext(GraphicsApiKind apiKind = GraphicsApiKind.Canvas2D) {
+        ApiKind = apiKind;
+        DrawCalls = new List<string>();
+        FrameCount = 0;
+        Disposed = false;
+    }
+
+    public void BeginFrame(double width, double height, double devicePixelRatio) {
+        FrameCount = FrameCount + 1;
+        DrawCalls.Add($"begin[{ApiKind}] {width}x{height}@{devicePixelRatio}");
+    }
+
+    public void Execute(DrawCommand command) {
+        if (command.Kind == DrawCommandKind.Clear) {
+            DrawCalls.Add($"clear {command.Color.ToCss()}");
+            return;
+        }
+        if (command.Kind == DrawCommandKind.FillRect) {
+            DrawCalls.Add($"fillRect ({command.Bounds.X},{command.Bounds.Y},{command.Bounds.Width},{command.Bounds.Height}) {command.Color.ToCss()}");
+            return;
+        }
+        if (command.Kind == DrawCommandKind.StrokeRect) {
+            DrawCalls.Add($"strokeRect ({command.Bounds.X},{command.Bounds.Y},{command.Bounds.Width},{command.Bounds.Height}) w={command.StrokeWidth}");
+            return;
+        }
+        if (command.Kind == DrawCommandKind.DrawText) {
+            string text = command.Text != null ? command.Text : "";
+            DrawCalls.Add($"drawText \"{text}\" @({command.X},{command.Y}) {command.FontSize}px");
+            return;
+        }
+        if (command.Kind == DrawCommandKind.PushClip) {
+            DrawCalls.Add($"pushClip ({command.Bounds.X},{command.Bounds.Y},{command.Bounds.Width},{command.Bounds.Height})");
+            return;
+        }
+        if (command.Kind == DrawCommandKind.PopClip) {
+            DrawCalls.Add("popClip");
+        }
+    }
+
+    public void EndFrame() {
+        DrawCalls.Add("end");
+    }
+
+    public void Dispose() {
+        Disposed = true;
+        DrawCalls.Add("dispose");
+    }
 }
 
 /// Laid-out UiNode paired with its computed screen-space Rect.
@@ -194,8 +263,8 @@ public sealed class DefaultSceneBuilder : ISceneBuilder {
     }
 }
 
-/// Reusable IRenderBackend composing ILayoutEngine + ISceneBuilder + IGraphicsContext.
-/// Completely independent of any concrete layout algorithm, theme, or graphics API.
+/// Unified cross-platform GPU / 2D graphics IRenderBackend composing ILayoutEngine + ISceneBuilder + IGraphicsContext.
+/// Shared identically by Web (Canvas2D/WebGPU), Desktop (Skia/WGPU), and Mobile (Metal/Vulkan).
 public sealed class GraphicsRenderBackend : IRenderBackend {
     readonly RendererCapabilities _caps;
     readonly IGraphicsContext _context;
@@ -206,10 +275,13 @@ public sealed class GraphicsRenderBackend : IRenderBackend {
     UiNode? _root;
     public List<DrawCommand> LastFrameCommands { get; private set; }
 
+    public GraphicsApiKind ApiKind => _context.ApiKind;
+    public IGraphicsContext Context => _context;
+
     public GraphicsRenderBackend(
         string id,
         IGraphicsContext context,
-        int priority = 50,
+        int priority = 80,
         ILayoutEngine? layoutEngine = null,
         ISceneBuilder? sceneBuilder = null,
         Func<bool>? availabilityProbe = null) {

@@ -1,0 +1,46 @@
+using Std.Harness;
+using Zorb.UI;
+using Zorb.Render;
+using Zorb.Render.Graphics;
+
+class GraphicsBannerComponent : IComponent {
+    public UiNode Build(IBuildContext ctx) {
+        return Ui.Column(
+            Ui.Heading($"GPU {ctx.ActiveBackendId} {ctx.ViewportWidth}x{ctx.ViewportHeight}", 1),
+            Ui.Button("Action")
+        ).WithStyle(new UiStyle().WithPadding(EdgeInsets.All(8.0)).WithGap(4.0));
+    }
+}
+
+[Test]
+void UnifiedGraphicsBackendSupportsDifferentPlatformGraphicsApisIdentically() {
+    var canvasCtx = new InMemoryGraphicsContext(GraphicsApiKind.Canvas2D);
+    var webGpuCtx = new InMemoryGraphicsContext(GraphicsApiKind.WebGpu);
+    var wgpuCtx = new InMemoryGraphicsContext(GraphicsApiKind.Wgpu);
+
+    IRendererRegistry registry = new RendererRegistry();
+    registry.Register(() => new GraphicsRenderBackend("canvas2d", canvasCtx, 60));
+    registry.Register(() => new GraphicsRenderBackend("webgpu", webGpuCtx, 80));
+    registry.Register(() => new GraphicsRenderBackend("wgpu", wgpuCtx, 100));
+
+    var cfg = RenderConfig.ForBackend("canvas2d").WithViewport(640.0, 480.0, 2.0);
+    IUiHost host = UiHost.Create(new GraphicsBannerComponent(), registry, cfg);
+    host.Mount();
+
+    Assert.Equal("canvas2d", host.ActiveBackendId);
+    Assert.Equal(RenderMode.Graphics, host.ActiveRenderMode);
+    Assert.Equal("begin[Canvas2D] 640x480@2", canvasCtx.DrawCalls[0]);
+    Assert.Equal(1, canvasCtx.FrameCount);
+
+    host.SwitchBackend(RenderConfig.ForBackend("webgpu").WithViewport(1280.0, 720.0, 1.0));
+    Assert.True(canvasCtx.Disposed);
+    Assert.Equal("webgpu", host.ActiveBackendId);
+    Assert.Equal("begin[WebGpu] 1280x720@1", webGpuCtx.DrawCalls[0]);
+
+    host.SwitchBackend(RenderConfig.ForMode(RenderMode.Graphics).WithViewport(1920.0, 1080.0, 2.0));
+    Assert.Equal("wgpu", host.ActiveBackendId);
+    Assert.Equal("begin[Wgpu] 1920x1080@2", wgpuCtx.DrawCalls[0]);
+
+    host.Dispose();
+    Assert.True(wgpuCtx.Disposed);
+}

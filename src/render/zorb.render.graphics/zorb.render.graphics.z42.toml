@@ -1,8 +1,8 @@
 [project]
-name        = "zorb.render.dom"
+name        = "zorb.render.graphics"
 version     = "0.1.0"
 kind        = "lib"
-description = "Structured DOM rendering backend (IDomBridge, InMemoryDomBridge, DomRenderBackend) implementing zorb.render."
+description = "Unified cross-platform GPU/2D graphics rendering engine (Canvas2D, WebGPU, Skia, WGPU, Metal, Vulkan) implementing zorb.render."
 license     = "MIT"
 
 [dependencies]

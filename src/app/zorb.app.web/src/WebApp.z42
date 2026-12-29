@@ -3,9 +3,8 @@ namespace Zorb.App.Web;
 using Std.Collections;
 using Zorb.UI;
 using Zorb.Render;
-using Zorb.Render.Dom;
-using Zorb.Render.Canvas;
 using Zorb.Render.Html;
+using Zorb.Render.Graphics;
 
 /// Internal IAppFeature mounting and disposing IUiHost in lockstep with IApp lifecycle.
 internal sealed class WebUiHostFeature : IAppFeature {
@@ -33,13 +32,13 @@ public sealed class WebPlatformAdapter : IPlatformAdapter {
     public void OnStop() { }
 }
 
-/// First-class Web application implementing IApp with runtime DOM / Canvas2D / HTML switching.
+/// First-class Web application implementing IApp with runtime DOM / Graphics (Canvas2D or WebGPU) / HTML switching.
 public sealed class WebApp : IApp {
     readonly IApp _inner;
     public IUiHost Host { get; }
 
     public static string DomBackendId => "dom";
-    public static string CanvasBackendId => "canvas";
+    public static string GraphicsBackendId => "graphics";
     public static string HtmlBackendId => "html";
 
     public AppConfig Config => _inner.Config;
@@ -78,13 +77,13 @@ public sealed class WebApp : IApp {
     }
 }
 
-/// Fluent builder for assembling a WebApp (DOM + Canvas2D + HTML SSR/SSG).
+/// Fluent builder for assembling a WebApp (DOM + unified GPU/Canvas Graphics + HTML SSR/SSG).
 public sealed class WebAppBuilder {
     readonly IAppBuilder _inner;
     IComponent? _root;
     RenderConfig? _renderConfig;
     IDomBridge? _domBridge;
-    ICanvas2DBridge? _canvasBridge;
+    IGraphicsContext? _graphicsContext;
     ILayoutEngine? _layoutEngine;
     ISceneBuilder? _sceneBuilder;
     IUiDiffer? _differ;
@@ -100,7 +99,7 @@ public sealed class WebAppBuilder {
         _root = null;
         _renderConfig = null;
         _domBridge = null;
-        _canvasBridge = null;
+        _graphicsContext = null;
         _layoutEngine = null;
         _sceneBuilder = null;
         _differ = null;
@@ -128,8 +127,8 @@ public sealed class WebAppBuilder {
         return this;
     }
 
-    public WebAppBuilder UseCanvasBridge(ICanvas2DBridge bridge) {
-        _canvasBridge = bridge;
+    public WebAppBuilder UseGraphicsContext(IGraphicsContext graphicsContext) {
+        _graphicsContext = graphicsContext;
         return this;
     }
 
@@ -173,15 +172,17 @@ public sealed class WebAppBuilder {
 
     IRendererRegistry BuildRegistry() {
         var domBridge = _domBridge;
-        var canvasBridge = _canvasBridge;
+        var gfxCtx = _graphicsContext != null
+            ? _graphicsContext
+            : new InMemoryGraphicsContext(GraphicsApiKind.Canvas2D);
         var layoutEngine = _layoutEngine;
         var sceneBuilder = _sceneBuilder;
         bool includePaths = _includeHydrationPaths;
 
         IRendererRegistry registry = new RendererRegistry();
         registry.Register(() => new DomRenderBackend(domBridge, WebApp.DomBackendId, 100));
-        registry.Register(() => CanvasRenderBackend.Create(
-            canvasBridge, WebApp.CanvasBackendId, 80, layoutEngine, sceneBuilder));
+        registry.Register(() => new GraphicsRenderBackend(
+            WebApp.GraphicsBackendId, gfxCtx, 80, layoutEngine, sceneBuilder));
         registry.Register(() => new HtmlRenderBackend(WebApp.HtmlBackendId, 40, includePaths));
         return registry;
     }

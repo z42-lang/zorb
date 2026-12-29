@@ -2,7 +2,7 @@
 name        = "zorb.render.html"
 version     = "0.1.0"
 kind        = "lib"
-description = "HTML rendering backend, HTML5 document shell (MetaTag/LinkTag/ScriptTag), and static site exporter for zorb."
+description = "Unified HTML & DOM rendering engine (HtmlRenderBackend, DomRenderBackend, IDomBridge, HtmlDocument, StaticSiteExporter) for zorb."
 license     = "MIT"
 
 [dependencies]

@@ -16,8 +16,8 @@ zorb brings z42's platform-independent `.zpkg` model to full-stack application d
 | Area | What zorb offers |
 |---|---|
 | **Unified full-stack model** | Share data models, validation, and typed RPC contracts between client apps and server endpoints without codegen glue or language switching. |
-| **Data & rendering separation** | Author pure declarative UI once in `zorb.ui`; swap rendering backends (`zorb.render.dom`, `zorb.render.canvas`, `zorb.render.html`, GPU) dynamically at runtime via configuration. |
-| **Strict app-type assembly** | Assemble every application type on the same UI-free `zorb.app` kernel: `zorb.app.server` (zero UI/HTML), `zorb.app.web` (Web & SSG), and `zorb.app.native` (Desktop & Mobile, zero Web/HTML). |
+| **Data & rendering separation** | Author pure declarative UI once in `zorb.ui`; pick between two orthogonal engines — `zorb.render.html` (HTML SSR/SSG + live DOM) and `zorb.render.graphics` (unified GPU/2D pipeline across Canvas2D, WebGPU, Skia, WGPU, Metal, Vulkan) — dynamically at runtime. |
+| **Strict app-type assembly** | Assemble every application type on the same UI-free `zorb.app` kernel: `zorb.app.server` (zero UI/Render), `zorb.app.web` (Web & SSG), and `zorb.app.client` (Desktop & Mobile, zero HTML). |
 | **One CLI & .NET-style templates** | Scaffold, build, and test `site`, `web`, `webapi`, `worker`, `desktop`, `mobile`, `app`, `fullstack`, and `uilib` projects via `zorb.cli`. |
 
 ---
@@ -56,19 +56,18 @@ z42 run src/cli/zorb.cli/zorb.cli.z42.toml -- new site -n my-site
 
 ```text
 zorb/
-├── z42.workspace.toml         # Root z42 workspace manifest & 13-package explicit DAG
+├── z42.workspace.toml         # Root z42 workspace manifest & 12-package explicit DAG
 ├── src/
 │   ├── core/                  # Pure primitives & RPC contracts (zorb.core, zorb.rpc)
 │   ├── ui/                    # Pure declarative UI & vector data models (zorb.ui)
-│   ├── render/                # Rendering abstraction (zorb.render) & concrete backends:
-│   │                          #   zorb.render.html   — HTML SSR/SSG, HtmlDocument, StaticSiteExporter
-│   │                          #   zorb.render.dom    — Structured DOM incremental patch backend
-│   │                          #   zorb.render.canvas — 2D Canvas graphics backend
+│   ├── render/                # Rendering abstraction (zorb.render) & 2 orthogonal engines:
+│   │                          #   zorb.render.html     — Unified HTML SSR/SSG + live DOM backend
+│   │                          #   zorb.render.graphics — Unified GPU/2D graphics engine (Canvas2D/WebGPU/Skia/WGPU/Metal/Vulkan)
 │   ├── app/                   # App kernel & per-type application assembly:
 │   │                          #   zorb.app        — UI-free kernel (IApp, Config, DI, Router, WorkerHost)
 │   │                          #   zorb.app.server — ServerApp & HTTP bridge (zero UI/Render/HTML)
-│   │                          #   zorb.app.web    — WebApp & SiteApp (DOM/Canvas/HTML assembly)
-│   │                          #   zorb.app.native — DesktopApp & MobileApp (zero Web/HTML)
+│   │                          #   zorb.app.web    — WebApp & SiteApp (HTML/DOM + Graphics assembly)
+│   │                          #   zorb.app.client — ClientApp, DesktopApp & MobileApp (Graphics only, zero HTML)
 │   ├── platforms/             # Native host bridge placeholders (web, desktop, mobile, server)
 │   ├── cli/                   # Developer CLI & .NET-style template engine (zorb.cli, zorb.templates)
 │   ├── tests/                 # End-to-end & cross-platform integration tests

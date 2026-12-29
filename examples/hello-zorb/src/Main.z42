@@ -2,9 +2,8 @@ using Std.IO;
 using Zorb.Core;
 using Zorb.UI;
 using Zorb.Render;
-using Zorb.Render.Dom;
-using Zorb.Render.Canvas;
 using Zorb.Render.Html;
+using Zorb.Render.Graphics;
 using Zorb.App.Web;
 
 /// Pure data-driven Counter component: programs only against IBuildContext & ISignal<int>.
@@ -30,14 +29,14 @@ class CounterApp : IComponent {
 
 void Main() {
     var domBridge = new InMemoryDomBridge();
-    var canvasBridge = new InMemoryCanvas2DBridge();
+    var graphicsCtx = new InMemoryGraphicsContext(GraphicsApiKind.Canvas2D);
     var root = new CounterApp();
 
-    // 1. Assemble WebApp with DOM + Canvas2D + HTML backends
+    // 1. Assemble WebApp with DOM + unified GPU/Graphics + HTML backends
     var app = WebApp.CreateBuilder("hello-zorb")
         .UseRoot(root)
         .UseDomBridge(domBridge)
-        .UseCanvasBridge(canvasBridge)
+        .UseGraphicsContext(graphicsCtx)
         .UseRenderConfig(RenderConfig.ForMode(RenderMode.Dom))
         .Build();
 
@@ -48,9 +47,9 @@ void Main() {
     app.Host.DispatchEvent("0.2", UiEvent.Click());
     Console.WriteLine($"After click -> Count={root.Count.Value} (DOM ops: {domBridge.Operations.Count})");
 
-    // 3. Dynamically switch to Canvas2D mode at runtime without losing state
+    // 3. Dynamically switch to unified Graphics/GPU mode (Canvas2D/WebGPU) at runtime without losing state
     app.SwitchRenderer(RenderConfig.ForMode(RenderMode.Graphics).WithViewport(800.0, 600.0, 2.0));
-    Console.WriteLine($"Switched backend: {app.Host.ActiveBackendId} (Count={root.Count.Value}, Draw calls: {canvasBridge.DrawCalls.Count})");
+    Console.WriteLine($"Switched backend: {app.Host.ActiveBackendId} [{graphicsCtx.ApiKind}] (Count={root.Count.Value}, Draw calls: {graphicsCtx.DrawCalls.Count})");
 
     // 4. Emit full HTML5 page via Zorb.Render.Html.HtmlDocument
     var doc = new HtmlDocument("hello-zorb", "zorb starter app");

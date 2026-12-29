@@ -1,9 +1,9 @@
 using Std.Harness;
 using Zorb.UI;
-using Zorb.Render;
-using Zorb.App.Native;
+using Zorb.Render.Graphics;
+using Zorb.App.Client;
 
-class StubWindowBridge : INativeWindowBridge {
+class StubWindowBridge : IClientWindowBridge {
     public string Title { get; private set; }
     public bool Closed { get; private set; }
 
@@ -17,7 +17,7 @@ class StubWindowBridge : INativeWindowBridge {
     public void Close() { Closed = true; }
 }
 
-class StubLifecycleBridge : INativeLifecycleBridge {
+class StubLifecycleBridge : IClientLifecycleBridge {
     public int ResumeCount { get; private set; }
     public int PauseCount { get; private set; }
 
@@ -25,31 +25,20 @@ class StubLifecycleBridge : INativeLifecycleBridge {
     public void OnPause() { PauseCount = PauseCount + 1; }
 }
 
-class StubNativeGraphics : INativeGraphicsBridge {
-    public int FrameCount { get; private set; }
-    public int CommandCount { get; private set; }
-    public bool Disposed { get; private set; }
-
-    public void BeginFrame(double width, double height, double devicePixelRatio) { FrameCount = FrameCount + 1; }
-    public void Execute(DrawCommand command) { CommandCount = CommandCount + 1; }
-    public void EndFrame() { }
-    public void Dispose() { Disposed = true; }
-}
-
-class NativeHelloView : IComponent {
+class ClientHelloView : IComponent {
     public UiNode Build(IBuildContext ctx) =>
-        Ui.Column(Ui.Heading($"Native [{ctx.ActiveBackendId}]", 1));
+        Ui.Column(Ui.Heading($"Client [{ctx.ActiveBackendId}]", 1));
 }
 
 [Test]
-void DesktopAppDrivesWindowAndGraphicsBackendsWithoutWebDependency() {
+void DesktopAppDrivesWindowAndUnifiedGpuGraphicsWithoutHtmlDependency() {
     var win = new StubWindowBridge();
-    var gfx = new StubNativeGraphics();
+    var gfx = new InMemoryGraphicsContext(GraphicsApiKind.Wgpu);
 
     var app = DesktopApp.CreateBuilder("Zorb Studio")
-        .UseRoot(new NativeHelloView())
+        .UseRoot(new ClientHelloView())
         .UseWindowBridge(win)
-        .UseGraphicsBridge(gfx)
+        .UseGraphicsContext(gfx)
         .Build();
 
     app.Start();
@@ -57,7 +46,7 @@ void DesktopAppDrivesWindowAndGraphicsBackendsWithoutWebDependency() {
     Assert.Equal("Zorb Studio", win.Title);
     Assert.Equal("desktop-graphics", app.Host.ActiveBackendId);
     Assert.Equal(1, gfx.FrameCount);
-    Assert.True(gfx.CommandCount > 0);
+    Assert.Equal("begin[Wgpu] 1280x720@1", gfx.DrawCalls[0]);
 
     app.Stop();
     Assert.True(win.Closed);
@@ -65,19 +54,23 @@ void DesktopAppDrivesWindowAndGraphicsBackendsWithoutWebDependency() {
 }
 
 [Test]
-void MobileAppDrivesLifecycleAndFallsBackToHeadlessWhenNoGpuSurfaceInjected() {
+void MobileAppDrivesLifecycleWithMetalOrHeadlessFallback() {
     var life = new StubLifecycleBridge();
+    var metal = new InMemoryGraphicsContext(GraphicsApiKind.Metal);
 
     var app = MobileApp.CreateBuilder("Zorb Pocket")
-        .UseRoot(new NativeHelloView())
+        .UseRoot(new ClientHelloView())
         .UseLifecycleBridge(life)
+        .UseGraphicsContext(metal)
         .Build();
 
     app.Start();
     Assert.Equal("mobile", app.PlatformName);
     Assert.Equal(1, life.ResumeCount);
-    Assert.Equal("mobile-headless", app.Host.ActiveBackendId);
+    Assert.Equal("mobile-graphics", app.Host.ActiveBackendId);
+    Assert.Equal("begin[Metal] 1280x720@1", metal.DrawCalls[0]);
 
     app.Stop();
     Assert.Equal(1, life.PauseCount);
+    Assert.True(metal.Disposed);
 }

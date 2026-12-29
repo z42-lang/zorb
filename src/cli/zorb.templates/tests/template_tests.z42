@@ -47,7 +47,7 @@ void TemplatesEnforceStrictZeroLeakDependencyBoundaries() {
     if (desktop != null) {
         var files = desktop.Generate(new ScaffoldOptions("Studio", "out"));
         string toml = files[0].Content;
-        Assert.True(toml.Contains("zorb.app.native"));
+        Assert.True(toml.Contains("zorb.app.client"));
         Assert.False(toml.Contains("zorb.render.html"));
         Assert.False(toml.Contains("zorb.app.web"));
     }

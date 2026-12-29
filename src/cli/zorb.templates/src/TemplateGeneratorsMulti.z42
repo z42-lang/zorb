@@ -21,13 +21,13 @@ public sealed class DesktopTemplate : ITemplateProvider {
             + $"\"zorb.app\"        = {{ path = \"{r}/src/app/zorb.app\" }}\n"
             + $"\"zorb.ui\"         = {{ path = \"{r}/src/ui/zorb.ui\" }}\n"
             + $"\"zorb.render\"     = {{ path = \"{r}/src/render/zorb.render\" }}\n"
-            + $"\"zorb.app.native\" = {{ path = \"{r}/src/app/zorb.app.native\" }}\n"));
+            + $"\"zorb.app.client\" = {{ path = \"{r}/src/app/zorb.app.client\" }}\n"));
 
         files.Add(new ScaffoldFile("zorb.toml",
             $"[app]\nname = \"{pkg}\"\ntemplate = \"desktop\"\n\n[render.desktop]\nmode = \"auto\"\n"));
 
         files.Add(new ScaffoldFile("src/Main.z42",
-            $"namespace {ns};\n\nusing Std.IO;\nusing Zorb.UI;\nusing Zorb.App.Native;\n\n"
+            $"namespace {ns};\n\nusing Std.IO;\nusing Zorb.UI;\nusing Zorb.App.Client;\n\n"
             + $"sealed class MainWindow : IComponent {{ public UiNode Build(IBuildContext ctx) => Ui.Heading(\"{opt.Name}\", 1); }}\n\n"
             + "void Main() {\n"
             + $"    var app = DesktopApp.CreateBuilder(\"{pkg}\").UseRoot(new MainWindow()).Build();\n"
@@ -57,14 +57,14 @@ public sealed class MobileTemplate : ITemplateProvider {
             + $"\"zorb.app\"        = {{ path = \"{r}/src/app/zorb.app\" }}\n"
             + $"\"zorb.ui\"         = {{ path = \"{r}/src/ui/zorb.ui\" }}\n"
             + $"\"zorb.render\"     = {{ path = \"{r}/src/render/zorb.render\" }}\n"
-            + $"\"zorb.app.native\" = {{ path = \"{r}/src/app/zorb.app.native\" }}\n\n"
+            + $"\"zorb.app.client\" = {{ path = \"{r}/src/app/zorb.app.client\" }}\n\n"
             + $"[platform.ios]\nbundle_id = \"com.example.{pkg}\"\n\n[platform.android]\napp_id = \"com.example.{pkg}\"\n"));
 
         files.Add(new ScaffoldFile("zorb.toml",
             $"[app]\nname = \"{pkg}\"\ntemplate = \"mobile\"\n\n[render.mobile]\nmode = \"auto\"\n"));
 
         files.Add(new ScaffoldFile("src/Main.z42",
-            $"namespace {ns};\n\nusing Std.IO;\nusing Zorb.UI;\nusing Zorb.App.Native;\n\n"
+            $"namespace {ns};\n\nusing Std.IO;\nusing Zorb.UI;\nusing Zorb.App.Client;\n\n"
             + $"sealed class MobileRoot : IComponent {{ public UiNode Build(IBuildContext ctx) => Ui.Heading(\"{opt.Name}\", 1); }}\n\n"
             + "void Main() {\n"
             + $"    var app = MobileApp.CreateBuilder(\"{pkg}\").UseRoot(new MobileRoot()).Build();\n"
@@ -95,7 +95,7 @@ public sealed class MultiAppTemplate : ITemplateProvider {
             + $"\"zorb.ui\"         = {{ path = \"{r}/src/ui/zorb.ui\" }}\n"
             + $"\"zorb.render\"     = {{ path = \"{r}/src/render/zorb.render\" }}\n"
             + $"\"zorb.app.web\"    = {{ path = \"{r}/src/app/zorb.app.web\" }}\n"
-            + $"\"zorb.app.native\" = {{ path = \"{r}/src/app/zorb.app.native\" }}\n"));
+            + $"\"zorb.app.client\" = {{ path = \"{r}/src/app/zorb.app.client\" }}\n"));
 
         files.Add(new ScaffoldFile("zorb.toml",
             $"[app]\nname = \"{pkg}\"\ntemplate = \"app\"\ntargets = [\"web\", \"desktop\", \"mobile\"]\n\n"

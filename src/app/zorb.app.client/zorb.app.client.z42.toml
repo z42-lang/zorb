@@ -1,0 +1,17 @@
+[project]
+name        = "zorb.app.client"
+version     = "0.1.0"
+kind        = "lib"
+description = "Cross-platform Desktop & Mobile client application assembly (ClientApp, DesktopApp, MobileApp) using unified zorb.render.graphics with zero HTML dependency."
+license     = "MIT"
+
+[dependencies]
+"zorb.core"            = { path = "../../core/zorb.core" }
+"zorb.rpc"             = { path = "../../core/zorb.rpc" }
+"zorb.app"             = { path = "../zorb.app" }
+"zorb.ui"              = { path = "../../ui/zorb.ui" }
+"zorb.render"          = { path = "../../render/zorb.render" }
+"zorb.render.graphics" = { path = "../../render/zorb.render.graphics" }
+
+[lints]
+"style.fnLinesHard" = "error"

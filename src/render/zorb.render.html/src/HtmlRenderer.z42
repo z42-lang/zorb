@@ -69,7 +69,7 @@ public sealed class HtmlRenderBackend : IRenderBackend, IHtmlRenderer {
             return;
         }
 
-        string tag = ResolveTag(node);
+        string tag = HtmlTagMapper.ResolveTag(node, false);
         sb.Append("<").Append(tag);
         if (includePaths) {
             sb.Append(" data-zorb-path=\"").Append(path).Append("\"");
@@ -141,37 +141,6 @@ public sealed class HtmlRenderBackend : IRenderBackend, IHtmlRenderer {
             return;
         }
         sb.Append("></svg>");
-    }
-
-    static string ResolveTag(UiNode node) {
-        var kind = node.Kind;
-        if (kind == UiNodeKind.Container) return "div";
-        if (kind == UiNodeKind.Header) return "header";
-        if (kind == UiNodeKind.Nav) return "nav";
-        if (kind == UiNodeKind.Main) return "main";
-        if (kind == UiNodeKind.Section) return "section";
-        if (kind == UiNodeKind.Footer) return "footer";
-        if (kind == UiNodeKind.Paragraph) return "p";
-        if (kind == UiNodeKind.List) return "ul";
-        if (kind == UiNodeKind.ListItem) return "li";
-        if (kind == UiNodeKind.Text) return "span";
-        if (kind == UiNodeKind.Strong) return "b";
-        if (kind == UiNodeKind.Emphasis) return "i";
-        if (kind == UiNodeKind.Heading) {
-            if (node.Props.ContainsKey("level")) {
-                return $"h{node.Props["level"]}";
-            }
-            return "h1";
-        }
-        if (kind == UiNodeKind.Link) return "a";
-        if (kind == UiNodeKind.Code) return "pre";
-        if (kind == UiNodeKind.InlineCode) return "code";
-        if (kind == UiNodeKind.Button) return "button";
-        if (kind == UiNodeKind.Input) return "input";
-        if (kind == UiNodeKind.TextArea) return "textarea";
-        if (kind == UiNodeKind.Image) return "img";
-        if (kind == UiNodeKind.Canvas) return "canvas";
-        return "div";
     }
 
     static void WriteAttributes(UiNode node, StringBuilder sb) {

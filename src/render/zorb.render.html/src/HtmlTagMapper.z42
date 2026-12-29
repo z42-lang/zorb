@@ -1,0 +1,36 @@
+namespace Zorb.Render.Html;
+
+using Zorb.UI;
+
+/// Shared semantic UiNodeKind -> HTML/DOM tag mapping used by both HtmlRenderBackend and DomRenderBackend.
+internal static class HtmlTagMapper {
+    public static string ResolveTag(UiNode node, bool forDom = false) {
+        var kind = node.Kind;
+        if (kind == UiNodeKind.Container) return "div";
+        if (kind == UiNodeKind.Header) return "header";
+        if (kind == UiNodeKind.Nav) return "nav";
+        if (kind == UiNodeKind.Main) return "main";
+        if (kind == UiNodeKind.Section) return "section";
+        if (kind == UiNodeKind.Footer) return "footer";
+        if (kind == UiNodeKind.Paragraph) return "p";
+        if (kind == UiNodeKind.List) return "ul";
+        if (kind == UiNodeKind.ListItem) return "li";
+        if (kind == UiNodeKind.Text) return "span";
+        if (kind == UiNodeKind.PlainText) return forDom ? "#text" : "span";
+        if (kind == UiNodeKind.Strong) return "b";
+        if (kind == UiNodeKind.Emphasis) return "i";
+        if (kind == UiNodeKind.Heading) {
+            return node.Props.ContainsKey("level") ? $"h{node.Props["level"]}" : "h1";
+        }
+        if (kind == UiNodeKind.Link) return "a";
+        if (kind == UiNodeKind.Code) return "pre";
+        if (kind == UiNodeKind.InlineCode) return "code";
+        if (kind == UiNodeKind.Button) return "button";
+        if (kind == UiNodeKind.Input) return "input";
+        if (kind == UiNodeKind.TextArea) return "textarea";
+        if (kind == UiNodeKind.Image) return "img";
+        if (kind == UiNodeKind.Vector) return "svg";
+        if (kind == UiNodeKind.Canvas) return "canvas";
+        return "div";
+    }
+}

@@ -2,18 +2,17 @@
 name        = "zorb.app.web"
 version     = "0.1.0"
 kind        = "lib"
-description = "Web & Static Site application assembly (WebApp, SiteApp) uniting zorb.app with DOM, Canvas2D, and HTML backends."
+description = "Web & Static Site application assembly (WebApp, SiteApp) uniting zorb.app with zorb.render.html (DOM/SSR) and zorb.render.graphics (Canvas2D/WebGPU)."
 license     = "MIT"
 
 [dependencies]
-"zorb.core"          = { path = "../../core/zorb.core" }
-"zorb.rpc"           = { path = "../../core/zorb.rpc" }
-"zorb.app"           = { path = "../zorb.app" }
-"zorb.ui"            = { path = "../../ui/zorb.ui" }
-"zorb.render"        = { path = "../../render/zorb.render" }
-"zorb.render.dom"    = { path = "../../render/zorb.render.dom" }
-"zorb.render.canvas" = { path = "../../render/zorb.render.canvas" }
-"zorb.render.html"   = { path = "../../render/zorb.render.html" }
+"zorb.core"            = { path = "../../core/zorb.core" }
+"zorb.rpc"             = { path = "../../core/zorb.rpc" }
+"zorb.app"             = { path = "../zorb.app" }
+"zorb.ui"              = { path = "../../ui/zorb.ui" }
+"zorb.render"          = { path = "../../render/zorb.render" }
+"zorb.render.html"     = { path = "../../render/zorb.render.html" }
+"zorb.render.graphics" = { path = "../../render/zorb.render.graphics" }
 
 [lints]
 "style.fnLinesHard" = "error"

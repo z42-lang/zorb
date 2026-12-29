@@ -4,9 +4,8 @@ using Zorb.Core;
 using Zorb.App;
 using Zorb.UI;
 using Zorb.Render;
-using Zorb.Render.Dom;
-using Zorb.Render.Canvas;
 using Zorb.Render.Html;
+using Zorb.Render.Graphics;
 using Zorb.App.Web;
 
 class WebCounterComponent : IComponent {
@@ -28,15 +27,15 @@ class WebCounterComponent : IComponent {
 }
 
 [Test]
-void WebAppDynamicallySwitchesBetweenDomCanvasAndHtmlBackends() {
+void WebAppDynamicallySwitchesBetweenDomGraphicsAndHtmlBackends() {
     var domBridge = new InMemoryDomBridge();
-    var canvasBridge = new InMemoryCanvas2DBridge();
+    var gfxCtx = new InMemoryGraphicsContext(GraphicsApiKind.WebGpu);
     ISignal<int> clicks = new Signal<int>(0);
 
     var app = WebApp.CreateBuilder("web-demo")
         .UseRoot(new WebCounterComponent(clicks))
         .UseDomBridge(domBridge)
-        .UseCanvasBridge(canvasBridge)
+        .UseGraphicsContext(gfxCtx)
         .UseRenderConfig(RenderConfig.ForMode(RenderMode.Dom))
         .Build();
 
@@ -45,7 +44,7 @@ void WebAppDynamicallySwitchesBetweenDomCanvasAndHtmlBackends() {
     Assert.Equal(WebApp.DomBackendId, app.Host.ActiveBackendId);
     Assert.Equal(RenderMode.Dom, app.Host.ActiveRenderMode);
     Assert.Equal(4, domBridge.Operations.Count);
-    Assert.Equal(0, canvasBridge.DrawCalls.Count);
+    Assert.Equal(0, gfxCtx.DrawCalls.Count);
 
     Assert.True(app.Host.DispatchEvent("0.2", UiEvent.Click()));
     Assert.Equal(1, clicks.Value);
@@ -53,16 +52,16 @@ void WebAppDynamicallySwitchesBetweenDomCanvasAndHtmlBackends() {
     Assert.Equal("text 0.1 \"Clicks:1\"", domBridge.Operations[4]);
 
     app.SwitchRenderer(RenderConfig.ForMode(RenderMode.Graphics).WithViewport(800.0, 600.0, 2.0));
-    Assert.Equal(WebApp.CanvasBackendId, app.Host.ActiveBackendId);
+    Assert.Equal(WebApp.GraphicsBackendId, app.Host.ActiveBackendId);
     Assert.Equal(RenderMode.Graphics, app.Host.ActiveRenderMode);
     Assert.Equal(1, clicks.Value);
-    Assert.True(canvasBridge.DrawCalls.Count > 0);
-    Assert.Equal("begin 800x600@2", canvasBridge.DrawCalls[0]);
+    Assert.True(gfxCtx.DrawCalls.Count > 0);
+    Assert.Equal("begin[WebGpu] 800x600@2", gfxCtx.DrawCalls[0]);
 
-    int beforeCalls = canvasBridge.DrawCalls.Count;
+    int beforeCalls = gfxCtx.DrawCalls.Count;
     Assert.True(app.Host.DispatchEvent("0.2", UiEvent.Click()));
     Assert.Equal(2, clicks.Value);
-    Assert.True(canvasBridge.DrawCalls.Count > beforeCalls);
+    Assert.True(gfxCtx.DrawCalls.Count > beforeCalls);
 
     app.SwitchRenderer(RenderConfig.ForMode(RenderMode.Ssr));
     Assert.Equal(WebApp.HtmlBackendId, app.Host.ActiveBackendId);
@@ -74,18 +73,18 @@ void WebAppDynamicallySwitchesBetweenDomCanvasAndHtmlBackends() {
 
 [Test]
 void WebAppResolvesRenderModeFromConfigurationAndSiteAppExportsCleanSsg() {
-    var canvasBridge = new InMemoryCanvas2DBridge();
+    var gfxCtx = new InMemoryGraphicsContext(GraphicsApiKind.Canvas2D);
     var cfg = new ConfigurationBuilder()
-        .AddInMemory("render.mode", "canvas")
+        .AddInMemory("render.mode", "graphics")
         .Build();
 
     var app = WebApp.CreateBuilder("cfg-web")
         .UseConfiguration(cfg)
         .UseRoot(new WebCounterComponent(new Signal<int>(7)))
-        .UseCanvasBridge(canvasBridge)
+        .UseGraphicsContext(gfxCtx)
         .Build();
     app.Start();
-    Assert.Equal(WebApp.CanvasBackendId, app.Host.ActiveBackendId);
+    Assert.Equal(WebApp.GraphicsBackendId, app.Host.ActiveBackendId);
     app.Stop();
 
     var doc = new HtmlDocument("Site Demo", "SSG test")
