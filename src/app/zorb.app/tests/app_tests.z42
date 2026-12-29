@@ -69,3 +69,51 @@ void GenericDefaultRouterNavigatesAndResolvesTargets() {
     Assert.Equal("health-handler", router.ResolveCurrent());
     Assert.False(router.Navigate("/missing"));
 }
+
+class CounterBox {
+    public int Value { get; set; }
+    public CounterBox(int value) { Value = value; }
+}
+
+[Test]
+void LayeredConfigurationOverridesAndResolvesRenderMode() {
+    var cfg = new ConfigurationBuilder()
+        .AddInMemory("render.mode", "dom")
+        .AddInMemory("server.port", "8080")
+        .AddCommandLineArgs(new string[] { "--render.mode=canvas", "--debug" })
+        .Build();
+
+    Assert.Equal("canvas", cfg.GetOrDefault("render.mode", "auto"));
+    Assert.Equal("8080", cfg.GetOrDefault("server.port", "0"));
+    Assert.True(cfg.GetBool("debug", false));
+
+    var renderCfg = Configuration.ResolveRenderConfig(cfg);
+    Assert.Equal(Zorb.Core.RenderMode.Graphics, renderCfg.Mode);
+}
+
+[Test]
+void ServiceContainerSupportsSingletonTransientAndWorkerHost() {
+    var counter = new CounterBox(0);
+    var builder = AppBuilder.Create("bg-worker")
+        .UsePlatform(WorkerHost.CreatePlatform());
+
+    builder.Services.AddSingleton("singleton.box", sp => {
+        counter.Value = counter.Value + 1;
+        return new CounterBox(counter.Value);
+    });
+    builder.Services.AddTransient("transient.box", sp => {
+        counter.Value = counter.Value + 1;
+        return new CounterBox(counter.Value);
+    });
+
+    IApp app = builder.Build();
+    Assert.Equal("worker", app.PlatformName);
+
+    var s1 = app.Services.Require("singleton.box");
+    var s2 = app.Services.Require("singleton.box");
+    Assert.True(s1 == s2);
+
+    var t1 = app.Services.Require("transient.box");
+    var t2 = app.Services.Require("transient.box");
+    Assert.False(t1 == t2);
+}

@@ -1,6 +1,104 @@
+namespace Zorb.Cli;
+
+using Std.Collections;
 using Std.IO;
 using Zorb.Core;
+using Zorb.Templates;
 
 void Main() {
-    Console.WriteLine($"zorb {ZorbVersion.Current}");
+    string[] args = Environment.GetCommandLineArgs();
+    ITemplateRegistry registry = TemplateRegistry.CreateDefault();
+    int code = RunCli(args, registry, new FileSystemScaffolder());
+    if (code != 0) {
+        Environment.Exit(code);
+    }
+}
+
+public static int RunCli(string[] args, ITemplateRegistry registry, IProjectScaffolder scaffolder) {
+    if (args.Length == 0 || args[0] == "--help" || args[0] == "-h" || args[0] == "help") {
+        PrintUsage();
+        return 0;
+    }
+    if (args[0] == "--version" || args[0] == "-v") {
+        Console.WriteLine($"zorb {ZorbVersion.Current}");
+        return 0;
+    }
+    if (args[0] == "new") {
+        return HandleNew(args, registry, scaffolder);
+    }
+    Console.WriteLine($"zorb: unknown command '{args[0]}'. Run 'zorb --help' for usage.");
+    return 2;
+}
+
+static int HandleNew(string[] args, ITemplateRegistry registry, IProjectScaffolder scaffolder) {
+    if (args.Length < 2 || args[1] == "list" || args[1] == "--list") {
+        PrintTemplateList(registry.ListAll());
+        return 0;
+    }
+    string shortName = args[1];
+    var provider = registry.Find(shortName);
+    if (provider == null) {
+        Console.WriteLine($"zorb new: unknown template '{shortName}'. Run 'zorb new list' to view templates.");
+        return 2;
+    }
+    var options = ParseNewOptions(args, shortName);
+    var written = scaffolder.Scaffold(provider, options);
+    Console.WriteLine($"Created '{options.Name}' using template '{shortName}' in {options.OutputDir}/ ({written.Count} files).");
+    return 0;
+}
+
+static ScaffoldOptions ParseNewOptions(string[] args, string shortName) {
+    string name = $"my-{shortName}";
+    string? outDir = null;
+    string zorbRoot = "../zorb";
+    string renderer = "dom";
+    string siteOut = "dist";
+
+    int i = 2;
+    while (i < args.Length) {
+        string a = args[i];
+        if ((a == "-n" || a == "--name") && i + 1 < args.Length) {
+            name = args[i + 1];
+            i = i + 2;
+        } else if ((a == "-o" || a == "--output") && i + 1 < args.Length) {
+            outDir = args[i + 1];
+            i = i + 2;
+        } else if (a == "--zorb-root" && i + 1 < args.Length) {
+            zorbRoot = args[i + 1];
+            i = i + 2;
+        } else if (a == "--renderer" && i + 1 < args.Length) {
+            renderer = args[i + 1];
+            i = i + 2;
+        } else if (a == "--site-output" && i + 1 < args.Length) {
+            siteOut = args[i + 1];
+            i = i + 2;
+        } else {
+            i = i + 1;
+        }
+    }
+
+    string resolvedOut = outDir != null ? outDir : name;
+    var opt = new ScaffoldOptions(name, resolvedOut);
+    opt.ZorbRoot = zorbRoot;
+    opt.Renderer = renderer;
+    opt.SiteOutputDir = siteOut;
+    return opt;
+}
+
+static void PrintUsage() {
+    Console.WriteLine($"zorb {ZorbVersion.Current} — Full-stack cross-platform framework CLI for z42");
+    Console.WriteLine("");
+    Console.WriteLine("Usage:");
+    Console.WriteLine("  zorb new list                                     List all project templates");
+    Console.WriteLine("  zorb new <template> -n <name> [-o <dir>]          Create a new project from a template");
+    Console.WriteLine("  zorb --version                                    Show zorb version");
+}
+
+static void PrintTemplateList(List<TemplateInfo> items) {
+    Console.WriteLine("Template Short Name   Display Name                .NET Reference");
+    Console.WriteLine("--------------------------------------------------------------------------");
+    for (int i = 0; i < items.Count; i++) {
+        var t = items[i];
+        Console.WriteLine($"{t.ShortName,-20}  {t.DisplayName,-26}  {t.DotnetReference}");
+    }
 }

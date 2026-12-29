@@ -34,10 +34,12 @@ public interface IPlatformAdapter {
     void OnStop();
 }
 
-/// Unified, platform-agnostic application kernel shared by Web, Desktop, Mobile, and Server.
+/// Unified, platform-agnostic application kernel shared by Web, Desktop, Mobile, Server, and Worker.
 /// Zero UI, rendering, or HTML assumptions live here; optional capabilities attach via IAppFeature.
 public interface IApp {
     AppConfig Config { get; }
+    IConfiguration Configuration { get; }
+    IServiceResolver Services { get; }
     AppState State { get; }
     string PlatformName { get; }
 
@@ -48,15 +50,31 @@ public interface IApp {
     List<string> ListFeatureIds();
 }
 
-/// Fluent builder contract for assembling any zorb application (Web, Desktop, Mobile, or Server).
+/// Fluent builder contract for assembling any zorb application (modeled after .NET HostApplicationBuilder).
 public interface IAppBuilder {
     AppConfig Config { get; }
+    IConfiguration Configuration { get; }
+    IServiceRegistry Services { get; }
     IPlatformAdapter? Platform { get; }
 
+    IAppBuilder UseConfiguration(IConfiguration configuration);
     IAppBuilder UsePlatform(IPlatformAdapter platform);
     IAppBuilder UseFeature(IAppFeature feature);
     IAppFeature? FindFeature(string featureId);
     IApp Build();
+}
+
+/// Minimal platform adapter for background Worker applications (zero UI, zero HTTP port).
+public sealed class WorkerPlatformAdapter : IPlatformAdapter {
+    public string PlatformName => "worker";
+    public void OnBuild(IAppBuilder builder) { }
+    public void OnStart(IApp app) { }
+    public void OnStop() { }
+}
+
+/// Bootstrapper for background Worker applications (modeled after .NET Worker Service).
+public static class WorkerHost {
+    public static IPlatformAdapter CreatePlatform() => new WorkerPlatformAdapter();
 }
 
 /// Default platform-agnostic IApp implementation.
@@ -67,11 +85,20 @@ public sealed class ZorbApp : IApp {
     AppState _state;
 
     public AppConfig Config { get; }
+    public IConfiguration Configuration { get; }
+    public IServiceResolver Services { get; }
     public AppState State => _state;
     public string PlatformName => _platform.PlatformName;
 
-    internal ZorbApp(AppConfig config, IPlatformAdapter platform, List<IAppFeature> features) {
+    internal ZorbApp(
+        AppConfig config,
+        IConfiguration configuration,
+        IServiceResolver services,
+        IPlatformAdapter platform,
+        List<IAppFeature> features) {
         Config = config;
+        Configuration = configuration;
+        Services = services;
         _platform = platform;
         _features = features;
         _featureMap = new Dictionary<string, IAppFeature>();
@@ -120,22 +147,33 @@ public sealed class ZorbApp : IApp {
     }
 }
 
-/// Default IAppBuilder composing AppConfig + IPlatformAdapter + optional IAppFeatures.
+/// Default IAppBuilder composing AppConfig + IConfiguration + IServiceRegistry + IPlatformAdapter + IAppFeatures.
 public sealed class AppBuilder : IAppBuilder {
     readonly AppConfig _config;
+    readonly IServiceRegistry _services;
     readonly List<IAppFeature> _features;
+    IConfiguration _configuration;
     IPlatformAdapter? _platform;
 
     public AppConfig Config => _config;
+    public IConfiguration Configuration => _configuration;
+    public IServiceRegistry Services => _services;
     public IPlatformAdapter? Platform => _platform;
 
     AppBuilder(string appName) {
         _config = new AppConfig(appName);
+        _configuration = Zorb.App.Configuration.Empty;
+        _services = new ServiceContainer();
         _features = new List<IAppFeature>();
         _platform = null;
     }
 
     public static IAppBuilder Create(string appName) => new AppBuilder(appName);
+
+    public IAppBuilder UseConfiguration(IConfiguration configuration) {
+        _configuration = configuration;
+        return this;
+    }
 
     public IAppBuilder UsePlatform(IPlatformAdapter platform) {
         _platform = platform;
@@ -168,6 +206,6 @@ public sealed class AppBuilder : IAppBuilder {
             throw new Exception("AppBuilder requires a platform adapter via UsePlatform(...).");
         }
         platform.OnBuild(this);
-        return new ZorbApp(_config, platform, _features);
+        return new ZorbApp(_config, _configuration, _services, platform, _features);
     }
 }

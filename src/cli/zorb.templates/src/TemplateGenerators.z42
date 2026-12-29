@@ -1,0 +1,178 @@
+namespace Zorb.Templates;
+
+using Std.Collections;
+
+static class TemplateHelpers {
+    public static string SafePackageName(string raw) {
+        return raw.ToLower().Replace("_", "-").Replace(" ", "-");
+    }
+
+    public static string SafeNamespace(string raw) {
+        string cleaned = raw.Replace("-", "_").Replace(".", "_").Replace(" ", "_");
+        if (cleaned.Length == 0) return "MyApp";
+        return cleaned;
+    }
+}
+
+public sealed class SiteTemplate : ITemplateProvider {
+    public TemplateInfo Info => new TemplateInfo(
+        "site",
+        "Static Site (SSG)",
+        "blazor --interactivity None",
+        "Static website / docs using zorb.html (zero browser DOM/Canvas runtime)");
+
+    public List<ScaffoldFile> Generate(ScaffoldOptions opt) {
+        string pkg = TemplateHelpers.SafePackageName(opt.Name);
+        string ns = TemplateHelpers.SafeNamespace(opt.Name);
+        string r = opt.ZorbRoot;
+        var files = new List<ScaffoldFile>();
+
+        files.Add(new ScaffoldFile("z42.toml",
+            $"[project]\nname = \"{pkg}\"\nversion = \"0.1.0\"\nkind = \"exe\"\n\n[dependencies]\n"
+            + $"\"zorb.core\"   = {{ path = \"{r}/src/core/zorb.core\" }}\n"
+            + $"\"zorb.app\"    = {{ path = \"{r}/src/app/zorb.app\" }}\n"
+            + $"\"zorb.ui\"     = {{ path = \"{r}/src/ui/zorb.ui\" }}\n"
+            + $"\"zorb.render\" = {{ path = \"{r}/src/render/zorb.render\" }}\n"
+            + $"\"zorb.html\"   = {{ path = \"{r}/src/render/zorb.html\" }}\n"));
+
+        files.Add(new ScaffoldFile("zorb.toml",
+            $"[app]\nname = \"{pkg}\"\ntemplate = \"site\"\n\n[site]\noutput_dir = \"{opt.SiteOutputDir}\"\n"));
+
+        files.Add(new ScaffoldFile("src/HomePage.z42",
+            $"namespace {ns};\n\nusing Zorb.UI;\n\npublic sealed class HomePage : IComponent {{\n"
+            + $"    public UiNode Build(IBuildContext ctx) {{\n"
+            + $"        return Ui.Main(\n"
+            + $"            Ui.Heading(\"Welcome to {opt.Name}\", 1),\n"
+            + $"            Ui.Paragraph(\"Built 100% in z42 with zorb.\")\n"
+            + $"        );\n"
+            + $"    }}\n}}\n"));
+
+        files.Add(new ScaffoldFile("src/Main.z42",
+            $"namespace {ns};\n\nusing Std.IO;\nusing Zorb.Core;\nusing Zorb.App;\nusing Zorb.Render;\nusing Zorb.Html;\n\n"
+            + "void Main() {\n"
+            + $"    var builder = AppBuilder.Create(\"{pkg}\");\n"
+            + "    UiApp.UseUi(builder, new HomePage(), HtmlHost.CreateStaticPlatform(false), RenderConfig.ForMode(RenderMode.Ssr));\n"
+            + "    IApp app = builder.Build();\n"
+            + "    app.Start();\n\n"
+            + $"    var doc = new HtmlDocument(\"{opt.Name}\", \"Built with zorb\").WithoutRootWrapper().WithoutHydrationPaths();\n"
+            + "    IStaticSiteExporter exporter = new StaticSiteExporter();\n"
+            + $"    var res = exporter.Export(\"{opt.SiteOutputDir}\", app, doc, null);\n"
+            + "    Console.WriteLine($\"Exported {res.WrittenFiles.Count} files ({res.TotalBytes} bytes) to {res.OutputDir}/\");\n"
+            + "    app.Stop();\n}\n"));
+        return files;
+    }
+}
+
+public sealed class WebTemplate : ITemplateProvider {
+    public TemplateInfo Info => new TemplateInfo(
+        "web",
+        "Web App (DOM / Canvas)",
+        "blazorwasm",
+        "Interactive Web / WASM app supporting runtime DOM <-> Canvas2D switching");
+
+    public List<ScaffoldFile> Generate(ScaffoldOptions opt) {
+        string pkg = TemplateHelpers.SafePackageName(opt.Name);
+        string ns = TemplateHelpers.SafeNamespace(opt.Name);
+        string r = opt.ZorbRoot;
+        string modeExpr = opt.Renderer == "canvas" ? "RenderMode.Graphics" : "RenderMode.Dom";
+        var files = new List<ScaffoldFile>();
+
+        files.Add(new ScaffoldFile("z42.toml",
+            $"[project]\nname = \"{pkg}\"\nversion = \"0.1.0\"\nkind = \"exe\"\n\n[dependencies]\n"
+            + $"\"zorb.core\"   = {{ path = \"{r}/src/core/zorb.core\" }}\n"
+            + $"\"zorb.app\"    = {{ path = \"{r}/src/app/zorb.app\" }}\n"
+            + $"\"zorb.ui\"     = {{ path = \"{r}/src/ui/zorb.ui\" }}\n"
+            + $"\"zorb.render\" = {{ path = \"{r}/src/render/zorb.render\" }}\n"
+            + $"\"zorb.web\"    = {{ path = \"{r}/src/platforms/web/zorb.web\" }}\n\n"
+            + $"[platform.wasm]\ntitle = \"{opt.Name}\"\n"));
+
+        files.Add(new ScaffoldFile("zorb.toml",
+            $"[app]\nname = \"{pkg}\"\ntemplate = \"web\"\n\n[render.web]\nmode = \"{opt.Renderer}\"\n"));
+
+        files.Add(new ScaffoldFile("src/Main.z42",
+            $"namespace {ns};\n\nusing Std.IO;\nusing Zorb.Core;\nusing Zorb.UI;\nusing Zorb.App;\nusing Zorb.Render;\nusing Zorb.Web;\n\n"
+            + "sealed class AppView : IComponent {\n"
+            + "    public UiNode Build(IBuildContext ctx) =>\n"
+            + $"        Ui.Column(Ui.Heading(\"{opt.Name} [\" + ctx.ActiveBackendId + \"]\", 1));\n"
+            + "}\n\nvoid Main() {\n"
+            + $"    var builder = AppBuilder.Create(\"{pkg}\");\n"
+            + $"    UiApp.UseUi(builder, new AppView(), WebHost.CreatePlatform(), RenderConfig.ForMode({modeExpr}));\n"
+            + "    IApp app = builder.Build();\n    app.Start();\n"
+            + "    Console.WriteLine($\"Web app running on {UiApp.RequireHost(app).ActiveBackendId}\");\n"
+            + "    app.Stop();\n}\n"));
+        return files;
+    }
+}
+
+public sealed class WebApiTemplate : ITemplateProvider {
+    public TemplateInfo Info => new TemplateInfo(
+        "webapi",
+        "Web API / RPC Server",
+        "webapi",
+        "Headless HTTP / RPC server app (zero UI, zero Render, zero HTML dependencies)");
+
+    public List<ScaffoldFile> Generate(ScaffoldOptions opt) {
+        string pkg = TemplateHelpers.SafePackageName(opt.Name);
+        string ns = TemplateHelpers.SafeNamespace(opt.Name);
+        string r = opt.ZorbRoot;
+        var files = new List<ScaffoldFile>();
+
+        files.Add(new ScaffoldFile("z42.toml",
+            $"[project]\nname = \"{pkg}\"\nversion = \"0.1.0\"\nkind = \"exe\"\n\n[dependencies]\n"
+            + $"\"zorb.core\"   = {{ path = \"{r}/src/core/zorb.core\" }}\n"
+            + $"\"zorb.app\"    = {{ path = \"{r}/src/app/zorb.app\" }}\n"
+            + $"\"zorb.rpc\"    = {{ path = \"{r}/src/core/zorb.rpc\" }}\n"
+            + $"\"zorb.server\" = {{ path = \"{r}/src/platforms/server/zorb.server\" }}\n"));
+
+        files.Add(new ScaffoldFile("zorb.toml",
+            $"[app]\nname = \"{pkg}\"\ntemplate = \"webapi\"\n\n[server]\nlisten = \"127.0.0.1:8080\"\n"));
+
+        files.Add(new ScaffoldFile("src/Main.z42",
+            $"namespace {ns};\n\nusing Std.IO;\nusing Zorb.App;\nusing Zorb.Server;\n\n"
+            + "void Main() {\n"
+            + "    var bridge = new InMemoryHttpServerBridge();\n"
+            + $"    IApp app = ServerHost.CreateApp(\"{pkg}\", bridge, \"127.0.0.1:8080\", (req, a) =>\n"
+            + "        ServerResponse.OkJson($\"{{\\\"service\\\":\\\"{a.Config.AppName}\\\",\\\"path\\\":\\\"{req.Path}\\\"}}\"));\n"
+            + "    app.Start();\n"
+            + "    var res = bridge.Simulate(new ServerRequest(\"GET\", \"/health\"));\n"
+            + "    Console.WriteLine($\"{res.StatusCode} {res.Body}\");\n"
+            + "    app.Stop();\n}\n"));
+        return files;
+    }
+}
+
+public sealed class WorkerTemplate : ITemplateProvider {
+    public TemplateInfo Info => new TemplateInfo(
+        "worker",
+        "Background Worker Service",
+        "worker",
+        "Headless background worker app (only zorb.core + zorb.app, zero UI/HTTP)");
+
+    public List<ScaffoldFile> Generate(ScaffoldOptions opt) {
+        string pkg = TemplateHelpers.SafePackageName(opt.Name);
+        string ns = TemplateHelpers.SafeNamespace(opt.Name);
+        string r = opt.ZorbRoot;
+        var files = new List<ScaffoldFile>();
+
+        files.Add(new ScaffoldFile("z42.toml",
+            $"[project]\nname = \"{pkg}\"\nversion = \"0.1.0\"\nkind = \"exe\"\n\n[dependencies]\n"
+            + $"\"zorb.core\" = {{ path = \"{r}/src/core/zorb.core\" }}\n"
+            + $"\"zorb.app\"  = {{ path = \"{r}/src/app/zorb.app\" }}\n"));
+
+        files.Add(new ScaffoldFile("zorb.toml",
+            $"[app]\nname = \"{pkg}\"\ntemplate = \"worker\"\n"));
+
+        files.Add(new ScaffoldFile("src/Main.z42",
+            $"namespace {ns};\n\nusing Std.IO;\nusing Zorb.App;\n\n"
+            + "sealed class HeartbeatFeature : IAppFeature {\n"
+            + "    public string FeatureId => \"worker.heartbeat\";\n"
+            + "    public void OnStart(IApp app) { Console.WriteLine($\"Worker [{app.Config.AppName}] started.\"); }\n"
+            + "    public void OnStop(IApp app) { Console.WriteLine($\"Worker [{app.Config.AppName}] stopped.\"); }\n"
+            + "}\n\nvoid Main() {\n"
+            + $"    IApp app = AppBuilder.Create(\"{pkg}\")\n"
+            + "        .UsePlatform(WorkerHost.CreatePlatform())\n"
+            + "        .UseFeature(new HeartbeatFeature())\n"
+            + "        .Build();\n    app.Start();\n    app.Stop();\n}\n"));
+        return files;
+    }
+}

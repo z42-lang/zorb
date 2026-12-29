@@ -1,0 +1,36 @@
+namespace Zorb.Templates;
+
+using Std.Collections;
+using Std.IO;
+
+/// Contract for materializing generated template files onto disk or a virtual target.
+public interface IProjectScaffolder {
+    List<string> Scaffold(ITemplateProvider provider, ScaffoldOptions options);
+}
+
+/// Default filesystem-backed project scaffolder.
+public sealed class FileSystemScaffolder : IProjectScaffolder {
+    public List<string> Scaffold(ITemplateProvider provider, ScaffoldOptions options) {
+        var files = provider.Generate(options);
+        var written = new List<string>();
+        Directory.Create(options.OutputDir);
+
+        for (int i = 0; i < files.Count; i++) {
+            var file = files[i];
+            string fullPath = $"{options.OutputDir}/{file.RelativePath}";
+            EnsureParentDirs(fullPath);
+            File.WriteAllText(fullPath, file.Content);
+            written.Add(fullPath);
+        }
+        return written;
+    }
+
+    static void EnsureParentDirs(string fullPath) {
+        int slash = fullPath.LastIndexOf("/");
+        if (slash <= 0) {
+            return;
+        }
+        string dir = fullPath.Substring(0, slash);
+        Directory.Create(dir);
+    }
+}

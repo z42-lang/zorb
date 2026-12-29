@@ -1,0 +1,69 @@
+using Std.Harness;
+using Zorb.Templates;
+
+[Test]
+void DefaultRegistryContainsAllNineDotnetAlignedTemplates() {
+    ITemplateRegistry reg = TemplateRegistry.CreateDefault();
+    var all = reg.ListAll();
+    Assert.Equal(9, all.Count);
+    Assert.True(reg.Find("site") != null);
+    Assert.True(reg.Find("web") != null);
+    Assert.True(reg.Find("webapi") != null);
+    Assert.True(reg.Find("worker") != null);
+    Assert.True(reg.Find("desktop") != null);
+    Assert.True(reg.Find("mobile") != null);
+    Assert.True(reg.Find("app") != null);
+    Assert.True(reg.Find("fullstack") != null);
+    Assert.True(reg.Find("uilib") != null);
+}
+
+[Test]
+void TemplatesEnforceStrictZeroLeakDependencyBoundaries() {
+    ITemplateRegistry reg = TemplateRegistry.CreateDefault();
+
+    var webapi = reg.Find("webapi");
+    Assert.True(webapi != null);
+    if (webapi != null) {
+        var files = webapi.Generate(new ScaffoldOptions("OrderApi", "out"));
+        string toml = files[0].Content;
+        Assert.True(toml.Contains("zorb.server"));
+        Assert.False(toml.Contains("zorb.ui"));
+        Assert.False(toml.Contains("zorb.render"));
+        Assert.False(toml.Contains("zorb.html"));
+    }
+
+    var site = reg.Find("site");
+    Assert.True(site != null);
+    if (site != null) {
+        var files = site.Generate(new ScaffoldOptions("MyDocs", "out"));
+        string toml = files[0].Content;
+        Assert.True(toml.Contains("zorb.html"));
+        Assert.False(toml.Contains("zorb.web"));
+        Assert.False(toml.Contains("zorb.server"));
+    }
+
+    var uilib = reg.Find("uilib");
+    Assert.True(uilib != null);
+    if (uilib != null) {
+        var files = uilib.Generate(new ScaffoldOptions("DesignKit", "out"));
+        string toml = files[0].Content;
+        Assert.True(toml.Contains("zorb.ui"));
+        Assert.False(toml.Contains("zorb.render"));
+        Assert.False(toml.Contains("zorb.web"));
+    }
+}
+
+[Test]
+void FullstackTemplateGeneratesSharedServerClientWorkspace() {
+    ITemplateRegistry reg = TemplateRegistry.CreateDefault();
+    var fullstack = reg.Find("fullstack");
+    Assert.True(fullstack != null);
+    if (fullstack != null) {
+        var files = fullstack.Generate(new ScaffoldOptions("TodoApp", "out"));
+        Assert.Equal(8, files.Count);
+        Assert.Equal("z42.workspace.toml", files[0].RelativePath);
+        Assert.True(files[0].Content.Contains("todoapp.shared"));
+        Assert.True(files[0].Content.Contains("todoapp.server"));
+        Assert.True(files[0].Content.Contains("todoapp.client"));
+    }
+}

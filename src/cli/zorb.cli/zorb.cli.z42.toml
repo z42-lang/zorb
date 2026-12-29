@@ -6,7 +6,8 @@ description = "Developer CLI for scaffolding, running, hot-reloading, and packag
 license     = "MIT"
 
 [dependencies]
-"zorb.core" = { path = "../../core/zorb.core" }
+"zorb.core"      = { path = "../../core/zorb.core" }
+"zorb.templates" = { path = "../zorb.templates" }
 
 [lints]
 "style.fnLinesHard" = "error"

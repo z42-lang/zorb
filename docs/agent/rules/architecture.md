@@ -44,7 +44,7 @@ src/platforms/（全部实现 IPlatformAdapter，Server 也是 App 的一种）
 
 ## 三、包与命名空间约定
 
-- **包名**：全小写、点分层级（`zorb.core`、`zorb.app`、`zorb.rpc`、`zorb.ui`、`zorb.render`、`zorb.html`、`zorb.web`、`zorb.desktop`、`zorb.mobile`、`zorb.server`、`zorb.cli`）。
+- **包名**：全小写、点分层级（`zorb.core`、`zorb.app`、`zorb.rpc`、`zorb.ui`、`zorb.render`、`zorb.html`、`zorb.web`、`zorb.desktop`、`zorb.mobile`、`zorb.server`、`zorb.templates`、`zorb.cli`）。
 - **清单命名**：成员清单使用 `<包名>.z42.toml`，示例工程使用 `z42.toml`。
 - **命名空间**：帕斯卡命名与包名一一对应（如 `zorb.html` → `Zorb.Html`）。
 

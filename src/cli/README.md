@@ -8,12 +8,15 @@
 
 | 包 | 命名空间 | 职责 |
 |---|---|---|
-| [zorb.cli](zorb.cli/zorb.cli.z42.toml) | `Zorb.Cli` | CLI 入口、开发服务器、多端构建与发布编排 |
+| [zorb.templates](zorb.templates/zorb.templates.z42.toml) | `Zorb.Templates` | 可复用 `.NET` 风格 9 模板引擎与脚手架（`site`/`web`/`webapi`/`worker`/`desktop`/`mobile`/`app`/`fullstack`/`uilib`） |
+| [zorb.cli](zorb.cli/zorb.cli.z42.toml) | `Zorb.Cli` | 面向开发者的 `zorb` CLI 入口（`new list` / `new <template>` 等） |
 
 ## 如何测试验证
 
 ```sh
-z42 run src/cli/zorb.cli/zorb.cli.z42.toml
+z42 test src/cli/zorb.templates
+z42 run src/cli/zorb.cli/zorb.cli.z42.toml -- new list
+z42 run src/cli/zorb.cli/zorb.cli.z42.toml -- new site -n my-site
 ```
 
 ## 关联文档

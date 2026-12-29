@@ -33,6 +33,7 @@ default_members = [
     "zorb.desktop",
     "zorb.mobile",
     "zorb.server",
+    "zorb.templates",
     "zorb.cli",
 ]
 
@@ -41,14 +42,15 @@ output_dir = "artifacts/build/${project_name}/${profile}"
 cache_dir  = "${output_dir}/cache"
 
 [workspace.build.graph]
-"zorb.core"    = []
-"zorb.app"     = ["zorb.core"]
-"zorb.rpc"     = ["zorb.core"]
-"zorb.ui"      = ["zorb.core"]
-"zorb.render"  = ["zorb.core", "zorb.ui", "zorb.app"]
-"zorb.html"    = ["zorb.core", "zorb.ui", "zorb.render", "zorb.app"]
-"zorb.web"     = ["zorb.core", "zorb.app", "zorb.ui", "zorb.render", "zorb.html", "zorb.rpc"]
-"zorb.desktop" = ["zorb.core", "zorb.app", "zorb.ui", "zorb.render", "zorb.rpc"]
-"zorb.mobile"  = ["zorb.core", "zorb.app", "zorb.ui", "zorb.render", "zorb.rpc"]
-"zorb.server"  = ["zorb.core", "zorb.app", "zorb.rpc"]
-"zorb.cli"     = ["zorb.core"]
+"zorb.core"      = []
+"zorb.app"       = ["zorb.core"]
+"zorb.rpc"       = ["zorb.core"]
+"zorb.ui"        = ["zorb.core"]
+"zorb.render"    = ["zorb.core", "zorb.ui", "zorb.app"]
+"zorb.html"      = ["zorb.core", "zorb.ui", "zorb.render", "zorb.app"]
+"zorb.web"       = ["zorb.core", "zorb.app", "zorb.ui", "zorb.render", "zorb.html", "zorb.rpc"]
+"zorb.desktop"   = ["zorb.core", "zorb.app", "zorb.ui", "zorb.render", "zorb.rpc"]
+"zorb.mobile"    = ["zorb.core", "zorb.app", "zorb.ui", "zorb.render", "zorb.rpc"]
+"zorb.server"    = ["zorb.core", "zorb.app", "zorb.rpc"]
+"zorb.templates" = ["zorb.core"]
+"zorb.cli"       = ["zorb.core", "zorb.templates"]

@@ -1,0 +1,12 @@
+[project]
+name        = "zorb.templates"
+version     = "0.1.0"
+kind        = "lib"
+description = "Reusable .NET-aligned project template engine (site, web, webapi, worker, desktop, mobile, app, fullstack, uilib) for zorb."
+license     = "MIT"
+
+[dependencies]
+"zorb.core" = { path = "../../core/zorb.core" }
+
+[lints]
+"style.fnLinesHard" = "error"

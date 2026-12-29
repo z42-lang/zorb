@@ -30,11 +30,13 @@ Install the [z42 SDK](https://github.com/z42-lang/z42#quick-start), then build t
 z42 build --workspace
 ```
 
-Run the starter example or export the official z42 homepage:
+Run the starter examples or scaffold a new app from the built-in .NET-style templates:
 
 ```sh
 z42 run examples/hello-zorb
 z42 run examples/z42-site
+z42 run src/cli/zorb.cli/zorb.cli.z42.toml -- new list
+z42 run src/cli/zorb.cli/zorb.cli.z42.toml -- new site -n my-site
 ```
 
 ---
@@ -54,10 +56,10 @@ z42 run examples/z42-site
 
 ```text
 zorb/
-├── z42.workspace.toml         # Root z42 workspace manifest & 11-package explicit DAG
+├── z42.workspace.toml         # Root z42 workspace manifest & 12-package explicit DAG
 ├── src/
 │   ├── core/                  # Shared primitives & RPC contracts (zorb.core, zorb.rpc)
-│   ├── app/                   # UI-free cross-platform app kernel & generic router (zorb.app)
+│   ├── app/                   # UI-free cross-platform app kernel, config, DI & router (zorb.app)
 │   ├── ui/                    # Pure declarative UI & vector data models (zorb.ui)
 │   ├── render/                # Pluggable rendering runtime (zorb.render) & HTML medium/SSG (zorb.html)
 │   ├── platforms/             # Per-target implementations & native interop bindings:
@@ -65,7 +67,7 @@ zorb/
 │   │                          #   desktop/{zorb.desktop,native} — Desktop window & Skia/WGPU bridge
 │   │                          #   mobile/{zorb.mobile,native}   — Mobile lifecycle & surface bridge
 │   │                          #   server/{zorb.server,native}   — UI-free Server IApp & HTTP bridge
-│   ├── cli/                   # Developer CLI & dev-server orchestration (zorb.cli)
+│   ├── cli/                   # Developer CLI & .NET-style template engine (zorb.cli, zorb.templates)
 │   ├── tests/                 # End-to-end & cross-platform integration tests
 │   └── benches/               # UI, RPC, and server performance benchmarks
 ├── examples/                  # Companion starter (hello-zorb) & official homepage (z42-site)

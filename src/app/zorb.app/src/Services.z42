@@ -1,0 +1,103 @@
+namespace Zorb.App;
+
+using Std.Collections;
+
+/// Lifetime for services registered in IServiceRegistry (modeled after .NET DI lifetimes).
+public enum ServiceLifetime {
+    Singleton,
+    Transient
+}
+
+/// Read-only service lookup contract for interface-oriented dependency resolution.
+public interface IServiceResolver {
+    bool Contains(string serviceKey);
+    object? Resolve(string serviceKey);
+    object Require(string serviceKey);
+    List<string> RegisteredKeys();
+}
+
+/// Mutable service registration contract exposed during AppBuilder composition.
+public interface IServiceRegistry : IServiceResolver {
+    IServiceRegistry AddSingletonInstance(string serviceKey, object instance);
+    IServiceRegistry AddSingleton(string serviceKey, Func<IServiceResolver, object> factory);
+    IServiceRegistry AddTransient(string serviceKey, Func<IServiceResolver, object> factory);
+}
+
+sealed class ServiceEntry {
+    public ServiceLifetime Lifetime { get; }
+    public Func<IServiceResolver, object>? Factory { get; }
+    public object? CachedInstance { get; set; }
+
+    public ServiceEntry(ServiceLifetime lifetime, Func<IServiceResolver, object>? factory, object? instance) {
+        Lifetime = lifetime;
+        Factory = factory;
+        CachedInstance = instance;
+    }
+}
+
+/// Lightweight, reflection-free DI container supporting Singleton and Transient lifetimes.
+public sealed class ServiceContainer : IServiceRegistry {
+    readonly Dictionary<string, ServiceEntry> _entries;
+
+    public ServiceContainer() {
+        _entries = new Dictionary<string, ServiceEntry>();
+    }
+
+    public IServiceRegistry AddSingletonInstance(string serviceKey, object instance) {
+        _entries[serviceKey] = new ServiceEntry(ServiceLifetime.Singleton, null, instance);
+        return this;
+    }
+
+    public IServiceRegistry AddSingleton(string serviceKey, Func<IServiceResolver, object> factory) {
+        _entries[serviceKey] = new ServiceEntry(ServiceLifetime.Singleton, factory, null);
+        return this;
+    }
+
+    public IServiceRegistry AddTransient(string serviceKey, Func<IServiceResolver, object> factory) {
+        _entries[serviceKey] = new ServiceEntry(ServiceLifetime.Transient, factory, null);
+        return this;
+    }
+
+    public bool Contains(string serviceKey) => _entries.ContainsKey(serviceKey);
+
+    public object? Resolve(string serviceKey) {
+        if (!_entries.ContainsKey(serviceKey)) {
+            return null;
+        }
+        var entry = _entries[serviceKey];
+        if (entry.Lifetime == ServiceLifetime.Singleton) {
+            var existing = entry.CachedInstance;
+            if (existing != null) {
+                return existing;
+            }
+            var factory = entry.Factory;
+            if (factory == null) {
+                return null;
+            }
+            object created = factory(this);
+            entry.CachedInstance = created;
+            return created;
+        }
+        var transientFactory = entry.Factory;
+        if (transientFactory == null) {
+            return null;
+        }
+        return transientFactory(this);
+    }
+
+    public object Require(string serviceKey) {
+        var resolved = Resolve(serviceKey);
+        if (resolved == null) {
+            throw new Exception($"Service '{serviceKey}' is not registered in IServiceRegistry.");
+        }
+        return resolved;
+    }
+
+    public List<string> RegisteredKeys() {
+        var keys = new List<string>();
+        foreach (var kv in _entries) {
+            keys.Add(kv.Key);
+        }
+        return keys;
+    }
+}

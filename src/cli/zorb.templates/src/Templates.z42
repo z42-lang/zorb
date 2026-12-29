@@ -1,0 +1,103 @@
+namespace Zorb.Templates;
+
+using Std.Collections;
+
+/// Metadata describing one project template (modeled after `dotnet new list`).
+public sealed class TemplateInfo {
+    public string ShortName { get; }
+    public string DisplayName { get; }
+    public string DotnetReference { get; }
+    public string Description { get; }
+
+    public TemplateInfo(string shortName, string displayName, string dotnetReference, string description) {
+        ShortName = shortName;
+        DisplayName = displayName;
+        DotnetReference = dotnetReference;
+        Description = description;
+    }
+}
+
+/// Options supplied to `zorb new <template> -n <name> ...`.
+public sealed class ScaffoldOptions {
+    public string Name { get; }
+    public string OutputDir { get; }
+    public string ZorbRoot { get; set; }
+    public string Renderer { get; set; }
+    public string SiteOutputDir { get; set; }
+
+    public ScaffoldOptions(string name, string outputDir) {
+        Name = name;
+        OutputDir = outputDir;
+        ZorbRoot = "../zorb";
+        Renderer = "dom";
+        SiteOutputDir = "dist";
+    }
+}
+
+/// Single file produced by an ITemplateProvider.
+public sealed class ScaffoldFile {
+    public string RelativePath { get; }
+    public string Content { get; }
+
+    public ScaffoldFile(string relativePath, string content) {
+        RelativePath = relativePath;
+        Content = content;
+    }
+}
+
+/// Interface-first contract for an individual project template generator.
+public interface ITemplateProvider {
+    TemplateInfo Info { get; }
+    List<ScaffoldFile> Generate(ScaffoldOptions options);
+}
+
+/// Registry contract for discovering and looking up project templates by short name.
+public interface ITemplateRegistry {
+    void Register(ITemplateProvider provider);
+    List<TemplateInfo> ListAll();
+    ITemplateProvider? Find(string shortName);
+}
+
+/// Default template registry populated with all 9 .NET-aligned zorb templates.
+public sealed class TemplateRegistry : ITemplateRegistry {
+    readonly List<ITemplateProvider> _providers;
+
+    public TemplateRegistry() {
+        _providers = new List<ITemplateProvider>();
+    }
+
+    public void Register(ITemplateProvider provider) {
+        _providers.Add(provider);
+    }
+
+    public List<TemplateInfo> ListAll() {
+        var result = new List<TemplateInfo>();
+        for (int i = 0; i < _providers.Count; i++) {
+            result.Add(_providers[i].Info);
+        }
+        return result;
+    }
+
+    public ITemplateProvider? Find(string shortName) {
+        for (int i = 0; i < _providers.Count; i++) {
+            if (_providers[i].Info.ShortName == shortName) {
+                return _providers[i];
+            }
+        }
+        return null;
+    }
+
+    public static ITemplateRegistry CreateDefault() {
+        ITemplateRegistry reg = new TemplateRegistry();
+        reg.Register(new SiteTemplate());
+        reg.Register(new WebTemplate());
+        reg.Register(new WebApiTemplate());
+        reg.Register(new WorkerTemplate());
+        reg.Register(new DesktopTemplate());
+        reg.Register(new MobileTemplate());
+        reg.Register(new MultiAppTemplate());
+        reg.Register(new FullstackTemplate());
+        reg.Register(new UiLibTemplate());
+        return reg;
+    }
+}

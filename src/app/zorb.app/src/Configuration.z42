@@ -1,0 +1,131 @@
+namespace Zorb.App;
+
+using Std.Collections;
+using Zorb.Core;
+
+/// Layered read-only configuration contract (modeled after .NET IConfiguration).
+/// Supports defaults, zorb.toml values, environment overrides, and CLI --key=value arguments.
+public interface IConfiguration {
+    string? Get(string key);
+    string GetOrDefault(string key, string fallback);
+    bool GetBool(string key, bool fallback = false);
+    bool Contains(string key);
+    List<string> Keys();
+}
+
+/// Fluent builder for assembling layered configuration sources in priority order (later wins).
+public interface IConfigurationBuilder {
+    IConfigurationBuilder AddInMemory(string key, string value);
+    IConfigurationBuilder AddDictionary(Dictionary<string, string> values);
+    IConfigurationBuilder AddCommandLineArgs(string[] args);
+    IConfiguration Build();
+}
+
+/// Default dictionary-backed layered configuration.
+public sealed class Configuration : IConfiguration {
+    readonly Dictionary<string, string> _values;
+
+    internal Configuration(Dictionary<string, string> values) {
+        _values = values;
+    }
+
+    public static IConfiguration Empty => new Configuration(new Dictionary<string, string>());
+
+    public string? Get(string key) {
+        if (_values.ContainsKey(key)) {
+            return _values[key];
+        }
+        return null;
+    }
+
+    public string GetOrDefault(string key, string fallback) {
+        if (_values.ContainsKey(key)) {
+            return _values[key];
+        }
+        return fallback;
+    }
+
+    public bool GetBool(string key, bool fallback = false) {
+        if (!_values.ContainsKey(key)) {
+            return fallback;
+        }
+        string raw = _values[key];
+        if (raw == "true" || raw == "1" || raw == "yes") return true;
+        if (raw == "false" || raw == "0" || raw == "no") return false;
+        return fallback;
+    }
+
+    public bool Contains(string key) => _values.ContainsKey(key);
+
+    public List<string> Keys() {
+        var result = new List<string>();
+        foreach (var kv in _values) {
+            result.Add(kv.Key);
+        }
+        return result;
+    }
+
+    /// Maps standard configuration keys (render.mode, render.backend) into RenderConfig.
+    public static RenderConfig ResolveRenderConfig(IConfiguration config, RenderConfig? fallback = null) {
+        string? backend = config.Get("render.backend");
+        if (backend != null && backend.Length > 0) {
+            return RenderConfig.ForBackend(backend);
+        }
+        string? mode = config.Get("render.mode");
+        if (mode == "dom") return RenderConfig.ForMode(RenderMode.Dom);
+        if (mode == "canvas" || mode == "graphics") return RenderConfig.ForMode(RenderMode.Graphics);
+        if (mode == "native") return RenderConfig.ForMode(RenderMode.Native);
+        if (mode == "ssr") return RenderConfig.ForMode(RenderMode.Ssr);
+        if (mode == "headless") return RenderConfig.ForMode(RenderMode.Headless);
+        if (mode == "auto") return RenderConfig.Auto();
+        return fallback != null ? fallback : RenderConfig.Auto();
+    }
+}
+
+/// Default layered configuration builder.
+public sealed class ConfigurationBuilder : IConfigurationBuilder {
+    readonly Dictionary<string, string> _values;
+
+    public ConfigurationBuilder() {
+        _values = new Dictionary<string, string>();
+    }
+
+    public IConfigurationBuilder AddInMemory(string key, string value) {
+        _values[key] = value;
+        return this;
+    }
+
+    public IConfigurationBuilder AddDictionary(Dictionary<string, string> values) {
+        foreach (var kv in values) {
+            _values[kv.Key] = kv.Value;
+        }
+        return this;
+    }
+
+    public IConfigurationBuilder AddCommandLineArgs(string[] args) {
+        for (int i = 0; i < args.Length; i++) {
+            string arg = args[i];
+            if (!arg.StartsWith("--")) {
+                continue;
+            }
+            string body = arg.Substring(2);
+            int eq = body.IndexOf("=");
+            if (eq > 0) {
+                string key = body.Substring(0, eq);
+                string val = body.Substring(eq + 1);
+                _values[key] = val;
+            } else if (body.Length > 0) {
+                _values[body] = "true";
+            }
+        }
+        return this;
+    }
+
+    public IConfiguration Build() {
+        var copy = new Dictionary<string, string>();
+        foreach (var kv in _values) {
+            copy[kv.Key] = kv.Value;
+        }
+        return new Configuration(copy);
+    }
+}

@@ -16,17 +16,21 @@
 
 ---
 
-## 2. 创建项目：5 种项目类型与目录形态
+## 2. 创建项目：9 种对标 .NET 的项目模板（`zorb new`）
 
-通过 `zorb new <name> [--template <type>]`（省略 `--template` 时进入交互选择）创建：
+对标 `dotnet new` 的短名 + 正交参数设计，通过 `zorb new list` 查看全部模板、`zorb new <template> -n <name>` 创建：
 
-| 类型 | 一句话定位 | 目标运行环境 | 典型案例 |
+| 模板短名 | 对标 .NET 模板 | 一句话定位 | 典型案例 |
 |---|---|---|---|
-| `site` | 静态官网 / 文档 / 博客（SSG） | 构建期产出静态目录 `dist/` | `z42-lang.github.io`、文档站 |
-| `web` | 浏览器交互应用（WASM SPA） | Browser（DOM / Canvas2D / WebGPU 动态可切） | `z42` Playground、图形工具、后台面板 |
-| `server` | 纯后端服务（无 UI） | Linux / macOS / Windows 进程 | HTTP / WebSocket / RPC API、Worker |
-| `app` | 跨端客户端（一套代码多端运行） | Web + Desktop + Mobile | 跨平台客户端 App、桌面/移动工具 |
-| `fullstack` | 全栈应用（共享模型 + Server + 多端 Client） | Server + Web / Desktop / Mobile | SaaS、带鉴权与数据库的完整应用 |
+| `site` | `blazor --interactivity None` | 静态官网 / 文档 / 博客（SSG，纯 `zorb.html`） | `z42-lang.github.io`、文档站 |
+| `web` | `blazorwasm` | 浏览器交互应用（WASM SPA，DOM ↔ Canvas2D 动态可切） | `z42` Playground、图形工具 |
+| `webapi` | `webapi` | HTTP / RPC 后端服务（零 UI、零 HTML） | REST / RPC API 微服务 |
+| `worker` | `worker` | 无端口后台常驻服务（仅 `zorb.core` + `zorb.app`） | 定时任务、队列消费 |
+| `desktop` | `wpf` / `winui` / `maui` | 单端桌面应用（macOS / Windows / Linux） | 桌面工具 |
+| `mobile` | `maui` | 移动端应用（iOS / Android） | 移动客户端 |
+| `app` | `maui`（Single-Project） | 跨端客户端（Web + Desktop + Mobile 共享一套 `src/`） | 多端统一客户端 |
+| `fullstack` | `aspire-starter` / Blazor Fullstack | 多包全栈工作区（`shared/` + `server/` + `client/`） | SaaS、完整业务产品 |
+| `uilib` | `razorclasslib`（RCL） | 可复用跨端 UI 组件库（仅 `zorb.core` + `zorb.ui`） | 公共组件库、主题库 |
 
 ### 2.1 `site`（静态官网 / 文档站）
 
