@@ -1,0 +1,14 @@
+[project]
+name        = "zorb.web"
+version     = "0.1.0"
+kind        = "lib"
+description = "Browser / WASM platform adapter, DOM/Canvas renderer, and hydration bridge for zorb."
+license     = "MIT"
+
+[dependencies]
+"zorb.core" = { path = "../../core/zorb.core" }
+"zorb.ui"   = { path = "../../core/zorb.ui" }
+"zorb.rpc"  = { path = "../../core/zorb.rpc" }
+
+[lints]
+"style.fnLinesHard" = "error"

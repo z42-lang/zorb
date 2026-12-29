@@ -1,0 +1,17 @@
+# docs/agent/ — AI 协作规范
+
+**每次会话先读**：本文件 · [workflow.md](rules/workflow.md) · [architecture.md](rules/architecture.md)。
+
+## 子系统路由
+
+读代码前先读对应目录的 `README.md`：
+
+| 要动什么 | 目录 README | 关联文档 |
+|---|---|---|
+| 框架核心（core / ui / rpc） | [src/core](../../src/core/README.md) | [internals](../../docs/internals/src/README.md) · [architecture](rules/architecture.md) |
+| 服务端（server） | [src/server](../../src/server/README.md) | [internals](../../docs/internals/src/README.md) · [architecture](rules/architecture.md) |
+| 平台适配（web / desktop / mobile） | [src/platforms](../../src/platforms/README.md) | [internals](../../docs/internals/src/README.md) · [architecture](rules/architecture.md) |
+| 开发者 CLI | [src/cli](../../src/cli/README.md) | [reference](../../docs/reference/src/README.md) |
+| 端到端测试 / 基准 | [src/tests](../../src/tests/README.md) · [src/benches](../../src/benches/README.md) | [workflow](rules/workflow.md) |
+| 自动化脚本（xtask） | [scripts](../../scripts/README.md) | [architecture](rules/architecture.md) |
+| 文档 | [docs](../README.md) | — |

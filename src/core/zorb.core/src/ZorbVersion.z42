@@ -1,0 +1,6 @@
+namespace Zorb.Core;
+
+/// Framework metadata and version constants for zorb.
+public static class ZorbVersion {
+    public const string Current = "0.1.0";
+}

@@ -1,0 +1,9 @@
+[project]
+name        = "hello-zorb"
+version     = "0.1.0"
+kind        = "exe"
+description = "Minimal starter example for zorb."
+license     = "MIT"
+
+[dependencies]
+"zorb.core" = { path = "../../src/core/zorb.core" }

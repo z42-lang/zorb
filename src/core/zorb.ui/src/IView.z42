@@ -1,0 +1,5 @@
+namespace Zorb.UI;
+
+/// Base marker interface for declarative UI elements rendered across Web, Desktop, and Mobile.
+public interface IView {
+}

@@ -1,0 +1,12 @@
+# xtask — zorb 仓库开发与自动化 CLI（用 z42 编写，CI 与本地共用同一入口）。
+[project]
+name    = "xtask"
+version = "0.1.0"
+kind    = "exe"
+pack    = true
+
+[sources]
+include = ["src/**/*.z42"]
+
+[lints]
+"style.fnLinesHard" = "error"

@@ -1,0 +1,43 @@
+# Force LF on shell scripts and cross-platform text formats
+*.sh        text eol=lf
+*.bash      text eol=lf
+Makefile    text eol=lf
+*.mk        text eol=lf
+
+# z42 source: force LF on all platforms so SourceHash stays stable cross-platform
+*.z42       text eol=lf
+
+# Golden expected outputs: byte-identical LF across platforms
+*expected_output.txt text eol=lf
+
+# Text formats
+*.toml      text
+*.json      text
+*.md        text
+*.yml       text
+*.yaml      text
+*.txt       text
+*.rs        text
+*.kt        text
+*.swift     text
+*.ts        text
+*.js        text
+*.css       text
+*.html      text
+
+# Binary artifacts
+*.zpkg      binary
+*.zbc       binary
+*.zsym      binary
+*.wasm      binary
+*.a         binary
+*.so        binary
+*.dylib     binary
+*.dll       binary
+*.lib       binary
+*.pdb       binary
+*.png       binary
+*.jpg       binary
+*.jpeg      binary
+*.gif       binary
+*.ico       binary

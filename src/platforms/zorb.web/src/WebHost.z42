@@ -1,0 +1,5 @@
+namespace Zorb.Web;
+
+/// Browser / WASM host entry point for zorb applications.
+public class WebHost {
+}

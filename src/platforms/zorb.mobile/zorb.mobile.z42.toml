@@ -1,0 +1,14 @@
+[project]
+name        = "zorb.mobile"
+version     = "0.1.0"
+kind        = "lib"
+description = "Mobile platform adapter (iOS, Android) for host lifecycle, rendering, and device APIs."
+license     = "MIT"
+
+[dependencies]
+"zorb.core" = { path = "../../core/zorb.core" }
+"zorb.ui"   = { path = "../../core/zorb.ui" }
+"zorb.rpc"  = { path = "../../core/zorb.rpc" }
+
+[lints]
+"style.fnLinesHard" = "error"

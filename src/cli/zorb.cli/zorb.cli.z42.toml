@@ -1,0 +1,12 @@
+[project]
+name        = "zorb.cli"
+version     = "0.1.0"
+kind        = "exe"
+description = "Developer CLI for scaffolding, running, hot-reloading, and packaging zorb applications."
+license     = "MIT"
+
+[dependencies]
+"zorb.core" = { path = "../../core/zorb.core" }
+
+[lints]
+"style.fnLinesHard" = "error"

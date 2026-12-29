@@ -1,0 +1,6 @@
+using Std.IO;
+using Zorb.Core;
+
+void Main() {
+    Console.WriteLine($"Hello from zorb {ZorbVersion.Current}!");
+}

@@ -1,0 +1,38 @@
+# Build artifacts (all redirected to artifacts/)
+artifacts/
+
+# Incremental compile cache
+.cache/
+
+# Local z42 SDK & dev-CLI apphost
+.z42/
+/xtask
+
+# z42 build outputs
+*.zbc
+*.zasm
+*.z42ir.json
+*.zpkg
+*.zsym
+dist/
+publish/
+
+# Native / platform host build outputs (Desktop / Mobile / Web)
+target/
+node_modules/
+.gradle/
+build/
+DerivedData/
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+
+# IDE
+.vscode/settings.json
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db

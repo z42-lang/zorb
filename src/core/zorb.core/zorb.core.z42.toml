@@ -1,0 +1,9 @@
+[project]
+name        = "zorb.core"
+version     = "0.1.0"
+kind        = "lib"
+description = "Core application lifecycle, configuration, reactive state, and component primitives for zorb."
+license     = "MIT"
+
+[lints]
+"style.fnLinesHard" = "error"

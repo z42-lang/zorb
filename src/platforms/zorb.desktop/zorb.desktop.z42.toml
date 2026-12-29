@@ -1,0 +1,14 @@
+[project]
+name        = "zorb.desktop"
+version     = "0.1.0"
+kind        = "lib"
+description = "Desktop platform adapter (macOS, Windows, Linux) for windowing and native host integration."
+license     = "MIT"
+
+[dependencies]
+"zorb.core" = { path = "../../core/zorb.core" }
+"zorb.ui"   = { path = "../../core/zorb.ui" }
+"zorb.rpc"  = { path = "../../core/zorb.rpc" }
+
+[lints]
+"style.fnLinesHard" = "error"

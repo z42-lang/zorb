@@ -1,0 +1,39 @@
+# zorb 根工作区清单
+#
+# 统一管理核心框架包、服务端包、各平台适配包与开发者 CLI。
+# 成员之间的直接包依赖声明在 [workspace.build.graph]，保证依赖图严格无环（DAG）：
+#   zorb.core  ←  zorb.ui / zorb.rpc
+#   zorb.server / zorb.web / zorb.desktop / zorb.mobile  →  zorb.core (+ zorb.ui / zorb.rpc)
+#   zorb.cli  →  zorb.core
+
+[workspace]
+members = [
+    "src/core/*",
+    "src/server/*",
+    "src/platforms/*",
+    "src/cli/*",
+]
+default_members = [
+    "zorb.core",
+    "zorb.ui",
+    "zorb.rpc",
+    "zorb.server",
+    "zorb.web",
+    "zorb.desktop",
+    "zorb.mobile",
+    "zorb.cli",
+]
+
+[workspace.build]
+output_dir = "artifacts/build/${project_name}/${profile}"
+cache_dir  = "${output_dir}/cache"
+
+[workspace.build.graph]
+"zorb.core"    = []
+"zorb.ui"      = ["zorb.core"]
+"zorb.rpc"     = ["zorb.core"]
+"zorb.server"  = ["zorb.core", "zorb.rpc"]
+"zorb.web"     = ["zorb.core", "zorb.ui", "zorb.rpc"]
+"zorb.desktop" = ["zorb.core", "zorb.ui", "zorb.rpc"]
+"zorb.mobile"  = ["zorb.core", "zorb.ui", "zorb.rpc"]
+"zorb.cli"     = ["zorb.core"]

@@ -1,0 +1,12 @@
+[project]
+name        = "zorb.ui"
+version     = "0.1.0"
+kind        = "lib"
+description = "Declarative, cross-platform UI tree, layout, styling, and navigation abstractions for zorb."
+license     = "MIT"
+
+[dependencies]
+"zorb.core" = { path = "../zorb.core" }
+
+[lints]
+"style.fnLinesHard" = "error"

@@ -1,0 +1,13 @@
+[project]
+name        = "zorb.server"
+version     = "0.1.0"
+kind        = "lib"
+description = "HTTP/WebSocket server runtime, routing, middleware, and SSR host for zorb."
+license     = "MIT"
+
+[dependencies]
+"zorb.core" = { path = "../../core/zorb.core" }
+"zorb.rpc"  = { path = "../../core/zorb.rpc" }
+
+[lints]
+"style.fnLinesHard" = "error"
