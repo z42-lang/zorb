@@ -42,11 +42,11 @@ public sealed class Z42HomePage : IComponent {
             Ui.Link("Language", "#language"),
             Ui.Link("Runtime", "#runtime"),
             Ui.Link("Get started", "#start"),
-            Ui.Link("GitHub", "https://github.com/z42-lang").WithClass("gh").WithRel("noopener"),
+            Ui.Link("GitHub", "https://github.com/z42-lang").WithClass("gh").WithProp("rel", "noopener"),
             Ui.LinkNodes("#playground",
                 Ui.Plain("Playground"),
                 Ui.Span("SOON").WithClass("soon")
-            ).WithClass("cta-nav").WithInlineStyle("color:var(--accent);font-weight:600"),
+            ).WithClass("cta-nav").WithProp("style", "color:var(--accent);font-weight:600"),
             themeBtn
         ).WithClass("nav-links");
 
@@ -249,12 +249,12 @@ public sealed class Z42HomePage : IComponent {
     static UiNode BuildPlayground() {
         var card = Ui.Box(
             Ui.Span("42").WithClass("ghost-num").WithAriaHidden(true),
-            Ui.Span("Coming soon").WithClass("eyebrow").WithInlineStyle("justify-content:center"),
+            Ui.Span("Coming soon").WithClass("eyebrow").WithProp("style", "justify-content:center"),
             Ui.Heading("Try z42 in your browser.", 2),
             Ui.Paragraph("The compiler and VM run entirely in WebAssembly — no install, no server. Edit, compile, and run z42 right on this page. Landing shortly."),
             Ui.Box(
                 Ui.Link("Get the toolchain now", "#start").WithClass("btn btn-primary"),
-                Ui.Link("Watch the repo", "https://github.com/z42-lang").WithClass("btn btn-ghost").WithRel("noopener")
+                Ui.Link("Watch the repo", "https://github.com/z42-lang").WithClass("btn btn-ghost").WithProp("rel", "noopener")
             ).WithClass("cta-row")
         ).WithClass("pg");
 
@@ -271,7 +271,7 @@ public sealed class Z42HomePage : IComponent {
                 var l = c.Links[j];
                 var a = Ui.Link(l.Label, l.Href);
                 if (l.External) {
-                    a.WithRel("noopener");
+                    a.WithProp("rel", "noopener");
                 }
                 colNode.WithChild(a);
             }
@@ -282,7 +282,7 @@ public sealed class Z42HomePage : IComponent {
             Ui.Box(
                 BuildBrand(),
                 Ui.Paragraph("A systems programming language fusing the best of C#, Rust and Python.")
-                    .WithInlineStyle("color:var(--ink-2);font-size:14px;max-width:34ch;margin:12px 0 0")
+                    .WithProp("style", "color:var(--ink-2);font-size:14px;max-width:34ch;margin:12px 0 0")
             ),
             cols
         ).WithClass("foot");

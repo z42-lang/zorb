@@ -1,7 +1,8 @@
-namespace Zorb.App;
+namespace Zorb.Web;
 
 using Std.Collections;
 using Std.IO;
+using Zorb.App;
 
 /// Static asset file emitted alongside the rendered HTML document.
 public sealed class StaticAsset {
@@ -27,16 +28,16 @@ public sealed class StaticSiteBuildResult {
     }
 }
 
-/// Interface-first contract for exporting an IApp + IPageDocument into static web files (SSG).
+/// Interface-first Web SSG contract for exporting an IApp + IHtmlDocument into static files.
 public interface IStaticSiteExporter {
     StaticSiteBuildResult Export(
         string outputDir,
         IApp app,
-        IPageDocument document,
+        IHtmlDocument document,
         List<StaticAsset>? assets = null);
 }
 
-/// Default filesystem-backed static site exporter writing index.html and bundled static assets.
+/// Default filesystem-backed static site exporter living in Zorb.Web.
 public sealed class StaticSiteExporter : IStaticSiteExporter {
     public string EntryFileName { get; set; }
 
@@ -47,14 +48,14 @@ public sealed class StaticSiteExporter : IStaticSiteExporter {
     public StaticSiteBuildResult Export(
         string outputDir,
         IApp app,
-        IPageDocument document,
+        IHtmlDocument document,
         List<StaticAsset>? assets = null) {
         Directory.Create(outputDir);
 
         var written = new List<string>();
         int totalBytes = 0;
 
-        string html = app.RenderHtml(document);
+        string html = document.RenderApp(app, null);
         string entryPath = $"{outputDir}/{EntryFileName}";
         File.WriteAllText(entryPath, html);
         written.Add(entryPath);

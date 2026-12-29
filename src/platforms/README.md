@@ -12,14 +12,16 @@
 
 | 平台目录 | z42 包 | 宿主原生目录 | 目标平台 |
 |---|---|---|---|
-| `web/` | [zorb.web](web/zorb.web/zorb.web.z42.toml) | [web/native](web/native/README.md) | Browser / WASM（DOM + Canvas2D/WebGPU + SSR） |
+| `web/` | [zorb.web](web/zorb.web/zorb.web.z42.toml) | [web/native](web/native/README.md) | Browser / WASM（DOM + Canvas2D/WebGPU + HTML SSR/SSG、`HtmlDocument`、`MetaTag`） |
 | `desktop/` | [zorb.desktop](desktop/zorb.desktop/zorb.desktop.z42.toml) | [desktop/native](desktop/native/README.md) | macOS / Windows / Linux |
 | `mobile/` | [zorb.mobile](mobile/zorb.mobile/zorb.mobile.z42.toml) | [mobile/native](mobile/native/README.md) | iOS / Android |
+| `server/` | [zorb.server](server/zorb.server/zorb.server.z42.toml) | [server/native](server/native/README.md) | Server（HTTP / WebSocket / RPC / SSR 作为统一 `IApp` 运行） |
 
 ## 如何测试验证
 
 ```sh
 z42 test src/platforms/web/zorb.web
+z42 test src/platforms/server/zorb.server
 ```
 
 ## 关联文档

@@ -36,11 +36,14 @@ void Main() {
     }
 
     // 2. Verify the exact same Z42HomePage component tree renders cleanly on Web DOM and Web Canvas2D
-    app.SwitchRenderer(RenderConfig.ForMode(RenderMode.Dom));
-    Console.WriteLine($"Web DOM backend ({app.Host.ActiveBackendId}): {dom.Operations.Count} DOM operations");
+    var host = app.Host;
+    if (host != null) {
+        app.SwitchRenderer(RenderConfig.ForMode(RenderMode.Dom));
+        Console.WriteLine($"Web DOM backend ({host.ActiveBackendId}): {dom.Operations.Count} DOM operations");
 
-    app.SwitchRenderer(RenderConfig.ForMode(RenderMode.Graphics));
-    Console.WriteLine($"Web Canvas backend ({app.Host.ActiveBackendId}): {canvas.DrawCalls.Count} Canvas2D draw calls");
+        app.SwitchRenderer(RenderConfig.ForMode(RenderMode.Graphics));
+        Console.WriteLine($"Web Canvas backend ({host.ActiveBackendId}): {canvas.DrawCalls.Count} Canvas2D draw calls");
+    }
 
     app.Stop();
 }

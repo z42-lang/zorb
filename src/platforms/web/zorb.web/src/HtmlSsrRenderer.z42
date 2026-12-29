@@ -1,17 +1,17 @@
-namespace Zorb.Render;
+namespace Zorb.Web;
 
 using Std.Collections;
 using Std.Text;
 using Zorb.Core;
 using Zorb.UI;
+using Zorb.Render;
 
-/// Contract for rendering a UiNode tree to a server-side HTML string (SSR / SSG).
-public interface ISsrRenderer {
-    string RenderToString(UiNode root);
+/// Web-specific HTML serialization contract extending the platform-agnostic ITextRenderer.
+public interface IHtmlRenderer : ITextRenderer {
 }
 
-/// Pluggable SSR HTML render backend ("ssr-html") for websites, docs, and initial page hydration.
-public sealed class HtmlSsrRenderBackend : IRenderBackend, ISsrRenderer {
+/// Pluggable Web HTML SSR/SSG render backend ("ssr-html") for websites, docs, and initial hydration.
+public sealed class HtmlSsrRenderBackend : IRenderBackend, IHtmlRenderer {
     readonly RendererCapabilities _caps;
     UiNode? _root;
     public bool IncludeHydrationPaths { get; set; }

@@ -1,0 +1,86 @@
+namespace Zorb.Server;
+
+using Std.Collections;
+
+/// Platform-agnostic incoming server request passed across IHttpServerBridge.
+public sealed class ServerRequest {
+    public string Method { get; }
+    public string Path { get; }
+    public string Body { get; }
+    public Dictionary<string, string> Headers { get; }
+
+    public ServerRequest(string method, string path, string body = "") {
+        Method = method;
+        Path = path;
+        Body = body;
+        Headers = new Dictionary<string, string>();
+    }
+}
+
+/// Platform-agnostic outgoing server response returned to IHttpServerBridge.
+public sealed class ServerResponse {
+    public int StatusCode { get; }
+    public string ContentType { get; }
+    public string Body { get; }
+
+    public ServerResponse(int statusCode, string contentType, string body) {
+        StatusCode = statusCode;
+        ContentType = contentType;
+        Body = body;
+    }
+
+    public static ServerResponse OkText(string body) =>
+        new ServerResponse(200, "text/plain; charset=utf-8", body);
+
+    public static ServerResponse OkHtml(string html) =>
+        new ServerResponse(200, "text/html; charset=utf-8", html);
+
+    public static ServerResponse OkJson(string json) =>
+        new ServerResponse(200, "application/json; charset=utf-8", json);
+
+    public static ServerResponse NotFound(string message = "Not Found") =>
+        new ServerResponse(404, "text/plain; charset=utf-8", message);
+}
+
+/// Native / runtime transport bridge contract implemented under src/platforms/server/native/
+/// (e.g. z42.net TCP/HTTP/TLS listener or embedded test harness).
+public interface IHttpServerBridge {
+    bool IsListening { get; }
+    string ListenAddress { get; }
+
+    void Start(string address, Func<ServerRequest, ServerResponse> handler);
+    void Stop();
+}
+
+/// Deterministic in-memory HTTP server bridge for unit testing server IApp instances without sockets.
+public sealed class InMemoryHttpServerBridge : IHttpServerBridge {
+    Func<ServerRequest, ServerResponse>? _handler;
+
+    public bool IsListening { get; private set; }
+    public string ListenAddress { get; private set; }
+
+    public InMemoryHttpServerBridge() {
+        _handler = null;
+        IsListening = false;
+        ListenAddress = "";
+    }
+
+    public void Start(string address, Func<ServerRequest, ServerResponse> handler) {
+        ListenAddress = address;
+        _handler = handler;
+        IsListening = true;
+    }
+
+    public void Stop() {
+        IsListening = false;
+        _handler = null;
+    }
+
+    public ServerResponse Simulate(ServerRequest request) {
+        var handler = _handler;
+        if (!IsListening || handler == null) {
+            return new ServerResponse(503, "text/plain; charset=utf-8", "Server not listening");
+        }
+        return handler(request);
+    }
+}

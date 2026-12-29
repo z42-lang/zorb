@@ -1,0 +1,61 @@
+using Std.Harness;
+using Zorb.Core;
+using Zorb.UI;
+using Zorb.App;
+using Zorb.Server;
+
+class ServerBanner : IComponent {
+    public UiNode Build(IBuildContext ctx) {
+        return Ui.Heading("SSR Server", 1);
+    }
+}
+
+[Test]
+void HeadlessApiServerRunsAsFirstClassIAppWithoutUiHost() {
+    var bridge = new InMemoryHttpServerBridge();
+    IApp app = ServerHost.CreateApp(
+        "zorb-api",
+        bridge,
+        "127.0.0.1:9000",
+        (req, currentApp) => ServerResponse.OkJson($"{{\"app\":\"{currentApp.Config.AppName}\",\"path\":\"{req.Path}\"}}"));
+
+    Assert.Equal("server", app.PlatformName);
+    Assert.Equal(AppState.Created, app.State);
+    Assert.True(app.Host == null);
+    Assert.False(bridge.IsListening);
+
+    app.Start();
+    Assert.Equal(AppState.Running, app.State);
+    Assert.True(bridge.IsListening);
+    Assert.Equal("127.0.0.1:9000", bridge.ListenAddress);
+
+    var res = bridge.Simulate(new ServerRequest("GET", "/health"));
+    Assert.Equal(200, res.StatusCode);
+    Assert.True(res.Body.Contains("\"app\":\"zorb-api\""));
+    Assert.True(res.Body.Contains("\"path\":\"/health\""));
+
+    app.Stop();
+    Assert.Equal(AppState.Stopped, app.State);
+    Assert.False(bridge.IsListening);
+}
+
+[Test]
+void ServerAppCanOptionallyAttachUiHostForServerSideRendering() {
+    var bridge = new InMemoryHttpServerBridge();
+    IApp app = AppBuilder.Create("zorb-ssr")
+        .UsePlatform(ServerHost.CreatePlatform(bridge))
+        .UseRenderConfig(RenderConfig.ForMode(RenderMode.Headless))
+        .UseRoot(new ServerBanner())
+        .Build();
+
+    app.Start();
+    var host = app.Host;
+    Assert.True(host != null);
+    if (host != null) {
+        Assert.Equal("server-headless", host.ActiveBackendId);
+    }
+    Assert.True(bridge.IsListening);
+
+    app.Stop();
+    Assert.False(bridge.IsListening);
+}

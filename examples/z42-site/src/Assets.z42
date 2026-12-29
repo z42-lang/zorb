@@ -1,11 +1,11 @@
 namespace Z42Site;
 
-using Zorb.App;
+using Zorb.Web;
 
-/// PageDocument shell, stylesheet, and progressive enhancement script for the z42 homepage.
+/// HTML5 document shell, stylesheet, and progressive enhancement script for the z42 homepage.
 public static class SiteAssets {
-    public static PageDocument CreateDocument() {
-        return new PageDocument(
+    public static HtmlDocument CreateDocument() {
+        return new HtmlDocument(
                 "z42 — a systems language that fuses C#, Rust & Python",
                 "z42 is a systems programming language with C#'s expressive syntax, Rust's discipline, and Python's ease — compiled to bytecode on a self-hosting toolchain.",
                 "en")

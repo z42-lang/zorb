@@ -2,7 +2,7 @@
 name        = "zorb.app"
 version     = "0.1.0"
 kind        = "lib"
-description = "Unified cross-platform application abstraction: IApp, IAppBuilder, IPlatformAdapter, IRouter, and PageDocument."
+description = "Unified cross-platform application abstraction (Web, Desktop, Mobile, Server): IApp, IAppBuilder, IPlatformAdapter, and IRouter."
 license     = "MIT"
 
 [dependencies]

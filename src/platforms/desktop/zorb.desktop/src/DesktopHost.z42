@@ -21,7 +21,7 @@ public sealed class DesktopPlatformAdapter : IPlatformAdapter {
         registry.Register(() => new HeadlessRenderBackend("desktop-headless", 10));
     }
 
-    public void OnStart(IUiHost host) { }
+    public void OnStart(IApp app) { }
     public void OnStop() { }
 }
 

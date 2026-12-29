@@ -8,13 +8,18 @@ class StubPlatform : IPlatformAdapter {
     public string PlatformName => "stub";
     public int StartCount { get; private set; }
     public int StopCount { get; private set; }
+    public string? StartedAppName { get; private set; }
 
     public void ConfigureRenderers(IRendererRegistry registry) {
-        registry.Register(() => new HeadlessRenderBackend("stub-headless", 100));
-        registry.Register(() => new HtmlSsrRenderBackend("stub-ssr", 50));
+        registry.Register(() => new HeadlessRenderBackend("stub-a", 100));
+        registry.Register(() => new HeadlessRenderBackend("stub-b", 50));
     }
 
-    public void OnStart(IUiHost host) { StartCount = StartCount + 1; }
+    public void OnStart(IApp app) {
+        StartCount = StartCount + 1;
+        StartedAppName = app.Config.AppName;
+    }
+
     public void OnStop() { StopCount = StopCount + 1; }
 }
 
@@ -34,34 +39,51 @@ class SamplePage : IComponent {
 }
 
 [Test]
-void AppBuilderAssemblesLifecycleRendererSwitchAndPageDocument() {
+void AppBuilderAssemblesUiAppLifecycleAndRendererSwitch() {
     var platform = new StubPlatform();
-    IApp app = AppBuilder.Create("z42-site")
+    IApp app = AppBuilder.Create("z42-app")
         .UsePlatform(platform)
-        .UseRenderConfig(RenderConfig.ForMode(RenderMode.Headless))
+        .UseRenderConfig(RenderConfig.ForBackend("stub-a"))
         .UseRoot(new SamplePage("Welcome to z42"))
         .Build();
 
     Assert.Equal(AppState.Created, app.State);
     Assert.Equal("stub", app.PlatformName);
-    Assert.Equal("stub-headless", app.Host.ActiveBackendId);
+    var host = app.Host;
+    Assert.True(host != null);
+    if (host != null) {
+        Assert.Equal("stub-a", host.ActiveBackendId);
+    }
 
     app.Start();
     Assert.Equal(AppState.Running, app.State);
     Assert.Equal(1, platform.StartCount);
+    Assert.Equal("z42-app", platform.StartedAppName);
 
-    app.SwitchRenderer(RenderConfig.ForMode(RenderMode.Ssr));
-    Assert.Equal("stub-ssr", app.Host.ActiveBackendId);
-
-    var doc = new PageDocument("z42", "Full-stack language").AddStylesheet("/styles.css");
-    string html = app.RenderHtml(doc);
-    Assert.True(html.Contains("<!DOCTYPE html>"));
-    Assert.True(html.Contains("<title>z42</title>"));
-    Assert.True(html.Contains("<h1 data-zorb-path=\"0.0\">Welcome to z42</h1>"));
+    app.SwitchRenderer(RenderConfig.ForBackend("stub-b"));
+    if (host != null) {
+        Assert.Equal("stub-b", host.ActiveBackendId);
+    }
 
     app.Stop();
     Assert.Equal(AppState.Stopped, app.State);
     Assert.Equal(1, platform.StopCount);
+}
+
+[Test]
+void AppBuilderSupportsHeadlessAppWithoutUiRoot() {
+    var platform = new StubPlatform();
+    IApp app = AppBuilder.Create("headless-worker")
+        .UsePlatform(platform)
+        .Build();
+
+    Assert.True(app.Host == null);
+    app.Start();
+    Assert.Equal(AppState.Running, app.State);
+    Assert.Equal("headless-worker", platform.StartedAppName);
+
+    app.Stop();
+    Assert.Equal(AppState.Stopped, app.State);
 }
 
 [Test]
@@ -76,41 +98,4 @@ void DefaultRouterNavigatesAndUpdatesSignal() {
     Assert.True(router.Navigate("/playground"));
     Assert.Equal("/playground", router.CurrentPath.Value);
     Assert.False(router.Navigate("/missing"));
-}
-
-[Test]
-void PageDocumentSupportsFullMetadataAndCleanStaticSiteExport() {
-    var platform = new StubPlatform();
-    IApp app = AppBuilder.Create("z42-site")
-        .UsePlatform(platform)
-        .UseRenderConfig(RenderConfig.ForMode(RenderMode.Ssr))
-        .UseRoot(new SamplePage("z42 Official"))
-        .Build();
-
-    var doc = new PageDocument("z42", "Systems language")
-        .WithBodyId("top")
-        .WithoutRootWrapper()
-        .WithoutHydrationPaths()
-        .AddHeadInlineScript("document.documentElement.className+=' js';")
-        .AddMetaProperty("og:type", "website")
-        .AddLink("icon", "./logo/web/favicon.svg", "image/svg+xml")
-        .AddStylesheet("./styles.css")
-        .AddDeferredScript("./script.js");
-
-    string html = app.RenderHtml(doc);
-    Assert.True(html.Contains("<body id=\"top\">"));
-    Assert.False(html.Contains("zorb-root"));
-    Assert.False(html.Contains("data-zorb-path"));
-    Assert.True(html.Contains("<meta property=\"og:type\" content=\"website\" />"));
-    Assert.True(html.Contains("<link rel=\"icon\" href=\"./logo/web/favicon.svg\" type=\"image/svg+xml\" />"));
-    Assert.True(html.Contains("<script src=\"./script.js\" defer></script>"));
-    Assert.True(html.Contains("<h1>z42 Official</h1>"));
-
-    IStaticSiteExporter exporter = new StaticSiteExporter();
-    var assets = new Std.Collections.List<StaticAsset>();
-    assets.Add(new StaticAsset("styles.css", "body{margin:0;}"));
-    assets.Add(new StaticAsset(".nojekyll", ""));
-    var result = exporter.Export("artifacts/test-ssg-out", app, doc, assets);
-    Assert.Equal(3, result.WrittenFiles.Count);
-    Assert.True(result.TotalBytes > html.Length);
 }

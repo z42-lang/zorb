@@ -2,7 +2,7 @@
 name        = "zorb.web"
 version     = "0.1.0"
 kind        = "lib"
-description = "Web / WASM platform implementation and native JS/DOM/Canvas bridge contracts for zorb."
+description = "Web / WASM platform implementation: DOM, Canvas2D, HTML SSR/SSG (HtmlDocument/MetaTag/StaticSiteExporter), and native JS bridge contracts."
 license     = "MIT"
 
 [dependencies]

@@ -11,8 +11,7 @@
 | 框架核心（core / ui / rpc） | [src/core](../../src/core/README.md) | [internals](../../docs/internals/src/README.md) · [architecture](rules/architecture.md) |
 | 渲染管线（render） | [src/render](../../src/render/README.md) | [rendering-architecture](../../docs/internals/src/rendering-architecture.md) · [architecture](rules/architecture.md) |
 | 应用抽象（app） | [src/app](../../src/app/README.md) | [architecture](rules/architecture.md) |
-| 服务端（server） | [src/server](../../src/server/README.md) | [internals](../../docs/internals/src/README.md) · [architecture](rules/architecture.md) |
-| 平台实现与原生接口（platforms） | [src/platforms](../../src/platforms/README.md) | [internals](../../docs/internals/src/README.md) · [architecture](rules/architecture.md) |
+| 平台实现与原生接口（web / desktop / mobile / server） | [src/platforms](../../src/platforms/README.md) | [internals](../../docs/internals/src/README.md) · [architecture](rules/architecture.md) |
 | 开发者 CLI | [src/cli](../../src/cli/README.md) | [reference](../../docs/reference/src/README.md) |
 | 端到端测试 / 基准 | [src/tests](../../src/tests/README.md) · [src/benches](../../src/benches/README.md) | [workflow](rules/workflow.md) |
 | 自动化脚本（xtask） | [scripts](../../scripts/README.md) | [architecture](rules/architecture.md) |

@@ -30,8 +30,8 @@ public sealed class RendererCapabilities {
 }
 
 /// Pluggable rendering backend contract.
-/// DOM backends consume UiPatch directly; Graphics backends transform the tree into DrawCommands;
-/// SSR backends serialize the UiNode tree into HTML.
+/// Structured backends (DOM/Native) consume UiPatch directly; Graphics backends transform the tree
+/// into DrawCommands; SSR/text backends serialize the UiNode tree into target markup or text.
 public interface IRenderBackend {
     RendererCapabilities Capabilities { get; }
     bool IsAvailable();
@@ -39,6 +39,12 @@ public interface IRenderBackend {
     void Commit(List<UiPatch> patches, UiNode? rootSnapshot);
     void Present();
     void Dispose();
+}
+
+/// Platform-agnostic contract for rendering a UiNode tree to a textual/markup representation
+/// (e.g. HTML in zorb.web, ANSI/Markdown/diagnostics in tooling).
+public interface ITextRenderer {
+    string RenderToString(UiNode root);
 }
 
 /// Read-only backend resolution contract used by IUiHost.

@@ -38,19 +38,21 @@ void Main() {
         .Build();
 
     app.Start();
-    Console.WriteLine($"Platform={app.PlatformName} Backend={app.Host.ActiveBackendId} (DOM ops: {domBridge.Operations.Count})");
+    var host = app.Host;
+    if (host == null) return;
+    Console.WriteLine($"Platform={app.PlatformName} Backend={host.ActiveBackendId} (DOM ops: {domBridge.Operations.Count})");
 
     // 2. Click button at path "0.2" -> mutates ISignal<int> -> incremental DOM text patch
-    app.Host.DispatchEvent("0.2", UiEvent.Click());
+    host.DispatchEvent("0.2", UiEvent.Click());
     Console.WriteLine($"After click -> Count={root.Count.Value} (DOM ops: {domBridge.Operations.Count})");
 
     // 3. Dynamically switch to Web Graphics (Canvas2D) mode at runtime without losing state
     app.SwitchRenderer(RenderConfig.ForMode(RenderMode.Graphics).WithViewport(800.0, 600.0, 2.0));
-    Console.WriteLine($"Switched backend: {app.Host.ActiveBackendId} (Count={root.Count.Value}, Draw calls: {canvasBridge.DrawCalls.Count})");
+    Console.WriteLine($"Switched backend: {host.ActiveBackendId} (Count={root.Count.Value}, Draw calls: {canvasBridge.DrawCalls.Count})");
 
-    // 4. Emit full HTML5 page via PageDocument
-    var doc = new PageDocument("hello-zorb", "zorb starter app");
-    Console.WriteLine($"SSR HTML length: {app.RenderHtml(doc).Length} bytes");
+    // 4. Emit full HTML5 page via Zorb.Web.HtmlDocument
+    var doc = new HtmlDocument("hello-zorb", "zorb starter app");
+    Console.WriteLine($"SSR HTML length: {doc.RenderApp(app).Length} bytes");
 
     app.Stop();
 }

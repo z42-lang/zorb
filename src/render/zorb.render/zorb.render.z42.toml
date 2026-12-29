@@ -2,7 +2,7 @@
 name        = "zorb.render"
 version     = "0.1.0"
 kind        = "lib"
-description = "Pluggable rendering runtime, backend registry, layout/graphics pipeline, SSR HTML renderer, and UiHost for zorb."
+description = "Platform-agnostic pluggable rendering runtime, backend registry, layout/graphics pipeline, ITextRenderer, and UiHost for zorb."
 license     = "MIT"
 
 [dependencies]

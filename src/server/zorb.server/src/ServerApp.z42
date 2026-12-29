@@ -1,5 +1,0 @@
-namespace Zorb.Server;
-
-/// Entry point abstraction for configuring and running a zorb server host.
-public class ServerApp {
-}

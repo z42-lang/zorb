@@ -41,7 +41,7 @@ public sealed class WebPlatformAdapter : IPlatformAdapter {
         registry.Register(() => new HtmlSsrRenderBackend("ssr-html", 40));
     }
 
-    public void OnStart(IUiHost host) { }
+    public void OnStart(IApp app) { }
     public void OnStop() { }
 }
 

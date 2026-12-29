@@ -12,7 +12,7 @@ public enum AppState {
 }
 
 /// Platform adapter contract implemented by each target under src/platforms/
-/// (Web, Desktop, Mobile) and src/server/ to register backends and hook native lifecycles.
+/// (web, desktop, mobile, server) to register render backends and hook platform lifecycles.
 public interface IPlatformAdapter {
     /// Target identifier (e.g. "web", "desktop", "mobile", "server").
     string PlatformName { get; }
@@ -21,28 +21,28 @@ public interface IPlatformAdapter {
     void ConfigureRenderers(IRendererRegistry registry);
 
     /// Called once when the application starts running on this platform.
-    void OnStart(IUiHost host);
+    void OnStart(IApp app);
 
     /// Called when the application stops.
     void OnStop();
 }
 
-/// Unified, platform-agnostic application contract.
+/// Unified, platform-agnostic application contract shared across Web, Desktop, Mobile, and Server.
 /// Applications program against IApp / IAppBuilder without knowing platform or native details.
 public interface IApp {
     AppConfig Config { get; }
     AppState State { get; }
     string PlatformName { get; }
-    IUiHost Host { get; }
+    /// Mounted UI host when the app declares a root component via UseRoot(...); null for headless/API apps.
+    IUiHost? Host { get; }
     IRouter Router { get; }
 
     void Start();
     void Stop();
     void SwitchRenderer(RenderConfig newConfig);
-    string RenderHtml(IPageDocument? document = null);
 }
 
-/// Fluent builder contract for assembling a cross-platform zorb application.
+/// Fluent builder contract for assembling any zorb application (Web, Desktop, Mobile, or Server).
 public interface IAppBuilder {
     IAppBuilder UsePlatform(IPlatformAdapter platform);
     IAppBuilder UseRenderConfig(RenderConfig config);
@@ -60,10 +60,10 @@ public sealed class ZorbApp : IApp {
     public AppConfig Config { get; }
     public AppState State => _state;
     public string PlatformName => _platform.PlatformName;
-    public IUiHost Host { get; }
+    public IUiHost? Host { get; }
     public IRouter Router { get; }
 
-    internal ZorbApp(AppConfig config, IPlatformAdapter platform, IUiHost host, IRouter router) {
+    internal ZorbApp(AppConfig config, IPlatformAdapter platform, IUiHost? host, IRouter router) {
         Config = config;
         _platform = platform;
         Host = host;
@@ -75,8 +75,11 @@ public sealed class ZorbApp : IApp {
         if (_state == AppState.Running) {
             return;
         }
-        Host.Mount();
-        _platform.OnStart(Host);
+        var host = Host;
+        if (host != null) {
+            host.Mount();
+        }
+        _platform.OnStart(this);
         _state = AppState.Running;
     }
 
@@ -85,32 +88,23 @@ public sealed class ZorbApp : IApp {
             return;
         }
         _platform.OnStop();
-        Host.Dispose();
+        var host = Host;
+        if (host != null) {
+            host.Dispose();
+        }
         _state = AppState.Stopped;
     }
 
     public void SwitchRenderer(RenderConfig newConfig) {
         Config.Render = newConfig;
-        Host.SwitchBackend(newConfig);
-    }
-
-    public string RenderHtml(IPageDocument? document = null) {
-        if (_state == AppState.Created) {
-            Host.Mount();
+        var host = Host;
+        if (host != null) {
+            host.SwitchBackend(newConfig);
         }
-        var tree = Host.CurrentTree;
-        if (tree == null) {
-            return "";
-        }
-        if (document != null) {
-            return document.RenderHtml(tree, null);
-        }
-        ISsrRenderer ssr = new HtmlSsrRenderBackend();
-        return ssr.RenderToString(tree);
     }
 }
 
-/// Default IAppBuilder composing AppConfig + IPlatformAdapter + IComponent + IRendererRegistry.
+/// Default IAppBuilder composing AppConfig + IPlatformAdapter + optional IComponent + IRendererRegistry.
 public sealed class AppBuilder : IAppBuilder {
     readonly AppConfig _config;
     IPlatformAdapter? _platform;
@@ -158,13 +152,13 @@ public sealed class AppBuilder : IAppBuilder {
         if (platform == null) {
             throw new Exception("AppBuilder requires a platform adapter via UsePlatform(...).");
         }
+        IUiHost? host = null;
         var root = _rootComponent;
-        if (root == null) {
-            throw new Exception("AppBuilder requires a root component via UseRoot(...).");
+        if (root != null) {
+            IRendererRegistry registry = new RendererRegistry();
+            platform.ConfigureRenderers(registry);
+            host = UiHost.Create(root, registry, _config.Render, _differ);
         }
-        IRendererRegistry registry = new RendererRegistry();
-        platform.ConfigureRenderers(registry);
-        IUiHost host = UiHost.Create(root, registry, _config.Render, _differ);
         return new ZorbApp(_config, platform, host, _router);
     }
 }

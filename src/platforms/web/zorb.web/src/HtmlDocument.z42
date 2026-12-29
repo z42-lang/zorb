@@ -1,11 +1,11 @@
-namespace Zorb.App;
+namespace Zorb.Web;
 
 using Std.Collections;
 using Std.Text;
 using Zorb.UI;
-using Zorb.Render;
+using Zorb.App;
 
-/// Structured HTML <meta> tag descriptor.
+/// Structured HTML <meta> tag descriptor (Web/HTML-specific).
 public sealed class MetaTag {
     public string AttrName { get; }
     public string AttrValue { get; }
@@ -59,15 +59,16 @@ public sealed class ScriptTag {
         new ScriptTag(src, null, false, true, false);
 }
 
-/// Static/SSR HTML document shell contract for websites and initial hydration pages.
-public interface IPageDocument {
+/// Web/HTML document shell contract for SSG websites and SSR initial hydration pages.
+public interface IHtmlDocument {
     string Title { get; }
     string Description { get; }
-    string RenderHtml(UiNode bodyRoot, ISsrRenderer? renderer = null);
+    string RenderHtml(UiNode bodyRoot, IHtmlRenderer? renderer = null);
+    string RenderApp(IApp app, IHtmlRenderer? renderer = null);
 }
 
-/// Default HTML5 page document shell supporting title, meta, links, styles, and scripts.
-public sealed class PageDocument : IPageDocument {
+/// Default HTML5 document shell living in Zorb.Web (never leaked into cross-platform Zorb.App).
+public sealed class HtmlDocument : IHtmlDocument {
     public string Title { get; set; }
     public string Description { get; set; }
     public string Lang { get; set; }
@@ -81,7 +82,7 @@ public sealed class PageDocument : IPageDocument {
     public List<ScriptTag> ScriptTags { get; }
     public List<string> Scripts { get; }
 
-    public PageDocument(string title, string description = "", string lang = "en") {
+    public HtmlDocument(string title, string description = "", string lang = "en") {
         Title = title;
         Description = description;
         Lang = lang;
@@ -96,63 +97,78 @@ public sealed class PageDocument : IPageDocument {
         Scripts = new List<string>();
     }
 
-    public PageDocument WithBodyId(string id) {
+    public HtmlDocument WithBodyId(string id) {
         BodyId = id;
         return this;
     }
 
-    public PageDocument WithoutRootWrapper() {
+    public HtmlDocument WithoutRootWrapper() {
         WrapInRootContainer = false;
         return this;
     }
 
-    public PageDocument WithoutHydrationPaths() {
+    public HtmlDocument WithoutHydrationPaths() {
         IncludeHydrationPaths = false;
         return this;
     }
 
-    public PageDocument AddMeta(string name, string content) {
+    public HtmlDocument AddMeta(string name, string content) {
         MetaTags.Add(new MetaTag("name", name, content));
         return this;
     }
 
-    public PageDocument AddMetaProperty(string property, string content) {
+    public HtmlDocument AddMetaProperty(string property, string content) {
         MetaTags.Add(new MetaTag("property", property, content));
         return this;
     }
 
-    public PageDocument AddLink(string rel, string href, string? type = null, string? sizes = null) {
+    public HtmlDocument AddLink(string rel, string href, string? type = null, string? sizes = null) {
         LinkTags.Add(new LinkTag(rel, href, type, sizes));
         return this;
     }
 
-    public PageDocument AddStylesheet(string href) {
+    public HtmlDocument AddStylesheet(string href) {
         Stylesheets.Add(href);
         return this;
     }
 
-    public PageDocument AddInlineStyle(string css) {
+    public HtmlDocument AddInlineStyle(string css) {
         InlineStyles.Add(css);
         return this;
     }
 
-    public PageDocument AddHeadInlineScript(string js) {
+    public HtmlDocument AddHeadInlineScript(string js) {
         ScriptTags.Add(ScriptTag.InlineHead(js));
         return this;
     }
 
-    public PageDocument AddDeferredScript(string src) {
+    public HtmlDocument AddDeferredScript(string src) {
         ScriptTags.Add(ScriptTag.DeferredHead(src));
         return this;
     }
 
-    public PageDocument AddScript(string src) {
+    public HtmlDocument AddScript(string src) {
         Scripts.Add(src);
         return this;
     }
 
-    public string RenderHtml(UiNode bodyRoot, ISsrRenderer? renderer = null) {
-        ISsrRenderer effective = renderer != null
+    public string RenderApp(IApp app, IHtmlRenderer? renderer = null) {
+        var host = app.Host;
+        if (host == null) {
+            return "";
+        }
+        if (host.CurrentTree == null) {
+            host.Mount();
+        }
+        var tree = host.CurrentTree;
+        if (tree == null) {
+            return "";
+        }
+        return RenderHtml(tree, renderer);
+    }
+
+    public string RenderHtml(UiNode bodyRoot, IHtmlRenderer? renderer = null) {
+        IHtmlRenderer effective = renderer != null
             ? renderer
             : new HtmlSsrRenderBackend("ssr-html", 40, IncludeHydrationPaths);
         string bodyHtml = effective.RenderToString(bodyRoot);

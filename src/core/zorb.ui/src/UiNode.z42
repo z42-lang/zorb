@@ -97,8 +97,6 @@ public sealed class UiNode {
     public UiNode WithAriaLabel(string label) { Props["aria-label"] = label; return this; }
     public UiNode WithAriaHidden(bool hidden) { Props["aria-hidden"] = hidden ? "true" : "false"; return this; }
     public UiNode WithTitle(string title) { Props["title"] = title; return this; }
-    public UiNode WithRel(string rel) { Props["rel"] = rel; return this; }
-    public UiNode WithInlineStyle(string css) { Props["style"] = css; return this; }
     public UiNode WithChild(UiNode child) { Children.Add(child); return this; }
     public UiNode WithOnClick(Action handler) { OnClick = handler; return this; }
     public UiNode WithOnInput(Action<string> handler) { OnInput = handler; return this; }
