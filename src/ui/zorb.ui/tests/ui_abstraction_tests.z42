@@ -57,3 +57,49 @@ void ThemeAndValidatorContractsWorkWithoutRenderLayer() {
     Assert.False(req.Validate("   ").IsValid);
     Assert.True(req.Validate("zorb").IsValid);
 }
+
+[Test]
+void DifferDetectsVectorHeadingLevelRemovedPropsAndKeyedMove() {
+    IUiDiffer differ = new DefaultUiDiffer();
+
+    // 1. Heading level change -> Replace (h1 -> h2)
+    var h1 = Ui.Heading("Title", 1);
+    var h2 = Ui.Heading("Title", 2);
+    var hPatches = differ.Diff(h1, h2);
+    Assert.Equal(1, hPatches.Count);
+    Assert.Equal(UiPatchKind.Replace, hPatches[0].Kind);
+
+    // 2. VectorGraphic change -> UpdateVector
+    var v1 = Ui.Icon(new VectorGraphic("0 0 24 24", "none").AddPath("M0 0"));
+    var v2 = Ui.Icon(new VectorGraphic("0 0 24 24", "none").AddPath("M1 1"));
+    var vPatches = differ.Diff(v1, v2);
+    Assert.Equal(1, vPatches.Count);
+    Assert.Equal(UiPatchKind.UpdateVector, vPatches[0].Kind);
+
+    // 3. Removed prop (disabled / aria-pressed) -> UpdateProps with RemovedProps
+    var b1 = Ui.Button("Save").WithProp("disabled", "true").WithProp("aria-pressed", "true");
+    var b2 = Ui.Button("Save");
+    var pPatches = differ.Diff(b1, b2);
+    Assert.Equal(1, pPatches.Count);
+    Assert.Equal(UiPatchKind.UpdateProps, pPatches[0].Kind);
+    var removed = pPatches[0].RemovedProps;
+    Assert.True(removed != null);
+    if (removed != null) {
+        Assert.Equal(2, removed.Count);
+    }
+
+    // 4. Keyed child reorder -> MoveChild instead of destructive Replace
+    var list1 = Ui.Column(
+        Ui.Text("A").WithKey("k1"),
+        Ui.Text("B").WithKey("k2")
+    );
+    var list2 = Ui.Column(
+        Ui.Text("B").WithKey("k2"),
+        Ui.Text("A").WithKey("k1")
+    );
+    var mPatches = differ.Diff(list1, list2);
+    Assert.Equal(2, mPatches.Count);
+    Assert.Equal(UiPatchKind.MoveChild, mPatches[0].Kind);
+    Assert.Equal(1, mPatches[0].FromIndex);
+    Assert.Equal(0, mPatches[0].ChildIndex);
+}

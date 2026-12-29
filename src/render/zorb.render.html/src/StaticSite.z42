@@ -28,7 +28,7 @@ public sealed class StaticSiteBuildResult {
     }
 }
 
-/// Interface-first SSG exporter emitting a rendered UiNode / IUiHost + IHtmlDocument into static files.
+/// Interface-first SSG exporter emitting a UiNode / IComponent + IHtmlDocument into static files (zero runtime dependency).
 public interface IStaticSiteExporter {
     StaticSiteBuildResult Export(
         string outputDir,
@@ -36,9 +36,9 @@ public interface IStaticSiteExporter {
         IHtmlDocument document,
         List<StaticAsset>? assets = null);
 
-    StaticSiteBuildResult ExportHost(
+    StaticSiteBuildResult ExportComponent(
         string outputDir,
-        IUiHost host,
+        IComponent rootComponent,
         IHtmlDocument document,
         List<StaticAsset>? assets = null);
 }
@@ -59,12 +59,12 @@ public sealed class StaticSiteExporter : IStaticSiteExporter {
         return WriteSite(outputDir, document.RenderHtml(root, null), assets);
     }
 
-    public StaticSiteBuildResult ExportHost(
+    public StaticSiteBuildResult ExportComponent(
         string outputDir,
-        IUiHost host,
+        IComponent rootComponent,
         IHtmlDocument document,
         List<StaticAsset>? assets = null) {
-        return WriteSite(outputDir, document.RenderHost(host, null), assets);
+        return WriteSite(outputDir, document.RenderComponent(rootComponent, null), assets);
     }
 
     StaticSiteBuildResult WriteSite(

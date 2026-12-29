@@ -1,0 +1,99 @@
+namespace Zorb.Runtime;
+
+using Zorb.Core;
+using Zorb.UI;
+using Zorb.Render;
+
+/// Error recovery contract invoked when an IComponent throws during Build().
+public interface IErrorBoundary {
+    UiNode RenderFallback(Exception error);
+}
+
+/// Internal IBuildContext implementation owned by ComponentRuntime.
+internal sealed class RuntimeBuildContext : IBuildContext {
+    readonly Action _onInvalidate;
+    readonly SubscriptionBag _subscriptions = new SubscriptionBag();
+
+    public double ViewportWidth { get; }
+    public double ViewportHeight { get; }
+    public string ActiveBackendId { get; }
+
+    public RuntimeBuildContext(RenderConfig renderConfig, string activeBackendId, Action onInvalidate) {
+        ViewportWidth = renderConfig.ViewportWidth;
+        ViewportHeight = renderConfig.ViewportHeight;
+        ActiveBackendId = activeBackendId;
+        _onInvalidate = onInvalidate;
+    }
+
+    public T Watch<T>(IReadOnlySignal<T> signal) {
+        var onInvalidate = _onInvalidate;
+        _subscriptions.Add(signal.Subscribe((T unused) => onInvalidate()));
+        return signal.Value;
+    }
+
+    internal void ClearSubscriptions() {
+        _subscriptions.Unsubscribe();
+    }
+}
+
+/// Manages root component mounting, reactive Signal subscriptions, stateful lifecycle hooks, and error recovery.
+public sealed class ComponentRuntime {
+    readonly IComponent _rootComponent;
+    readonly IErrorBoundary? _errorBoundary;
+    RuntimeBuildContext? _buildContext;
+    bool _mounted;
+
+    public bool IsMounted => _mounted;
+    public int BuildCount { get; private set; }
+
+    public ComponentRuntime(IComponent rootComponent, IErrorBoundary? errorBoundary = null) {
+        _rootComponent = rootComponent;
+        _errorBoundary = errorBoundary;
+        _buildContext = null;
+        _mounted = false;
+        BuildCount = 0;
+    }
+
+    public void NotifyMount() {
+        if (_mounted) return;
+        _mounted = true;
+        if (_rootComponent is IStatefulComponent stateful) {
+            stateful.OnMount();
+        }
+    }
+
+    public UiNode BuildTree(RenderConfig config, string activeBackendId, Action onInvalidate) {
+        var prev = _buildContext;
+        if (prev != null) {
+            prev.ClearSubscriptions();
+        }
+
+        var nextCtx = new RuntimeBuildContext(config, activeBackendId, onInvalidate);
+        _buildContext = nextCtx;
+        BuildCount = BuildCount + 1;
+
+        try {
+            return _rootComponent.Build(nextCtx);
+        } catch (Exception ex) {
+            var boundary = _errorBoundary;
+            if (boundary != null) {
+                return boundary.RenderFallback(ex);
+            }
+            throw ex;
+        }
+    }
+
+    public void Unmount() {
+        var prev = _buildContext;
+        if (prev != null) {
+            prev.ClearSubscriptions();
+            _buildContext = null;
+        }
+        if (_mounted) {
+            _mounted = false;
+            if (_rootComponent is IStatefulComponent stateful) {
+                stateful.OnUnmount();
+            }
+        }
+    }
+}

@@ -1,0 +1,14 @@
+[project]
+name        = "zorb.runtime"
+version     = "0.1.0"
+kind        = "lib"
+description = "Reactive UI runtime engine (UiHost, BatchScheduler, ComponentRuntime, Reconciler, EventDispatcher, FocusManager, ErrorBoundary) for zorb."
+license     = "MIT"
+
+[dependencies]
+"zorb.core"   = { path = "../../core/zorb.core" }
+"zorb.ui"     = { path = "../../ui/zorb.ui" }
+"zorb.render" = { path = "../../render/zorb.render" }
+
+[lints]
+"style.fnLinesHard" = "error"

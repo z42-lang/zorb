@@ -1,0 +1,87 @@
+namespace Zorb.Runtime;
+
+using Zorb.UI;
+using Zorb.Render;
+
+/// Tracks keyboard focus path across interactive UiNodes.
+public sealed class FocusManager {
+    public string? FocusedPath { get; private set; }
+
+    public FocusManager() {
+        FocusedPath = null;
+    }
+
+    public void Focus(string path) {
+        FocusedPath = path;
+    }
+
+    public void Blur() {
+        FocusedPath = null;
+    }
+}
+
+/// Routes path-based and hit-tested pointer events to UiNode callbacks.
+public sealed class EventDispatcher {
+    public FocusManager Focus { get; }
+
+    public EventDispatcher() {
+        Focus = new FocusManager();
+    }
+
+    public bool DispatchPath(UiNode? root, string path, UiEvent ev) {
+        var target = FindNodeByPath(root, path);
+        if (target == null) {
+            return false;
+        }
+        if (ev.Kind == UiEventKind.Click) {
+            Focus.Focus(path);
+            return InvokeClick(target);
+        }
+        if (ev.Kind == UiEventKind.Input) {
+            Focus.Focus(path);
+            return InvokeInput(target, ev.Value != null ? ev.Value : "");
+        }
+        return false;
+    }
+
+    public bool DispatchPointerClick(UiNode? root, double x, double y, IHitTester hitTester) {
+        var hit = hitTester.HitTest(x, y);
+        if (hit == null) {
+            return false;
+        }
+        return DispatchPath(root, hit.Path, UiEvent.Click());
+    }
+
+    static bool InvokeClick(UiNode node) {
+        var cb = node.OnClick;
+        if (cb == null) return false;
+        cb();
+        return true;
+    }
+
+    static bool InvokeInput(UiNode node, string value) {
+        var cb = node.OnInput;
+        if (cb == null) return false;
+        cb(value);
+        return true;
+    }
+
+    static UiNode? FindNodeByPath(UiNode? root, string path) {
+        if (root == null) return null;
+        if (path == "0") return root;
+
+        var parts = path.Split(".");
+        if (parts.Length == 0 || parts[0] != "0") {
+            return null;
+        }
+        UiNode current = root;
+        for (int i = 1; i < parts.Length; i++) {
+            int idx = int.Parse(parts[i]);
+            if (idx < 0 || idx >= current.Children.Count) {
+                return null;
+            }
+            current = current.Children[idx];
+        }
+        return current;
+    }
+}

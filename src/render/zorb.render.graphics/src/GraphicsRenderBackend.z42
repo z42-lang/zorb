@@ -1,0 +1,101 @@
+namespace Zorb.Render.Graphics;
+
+using Std.Collections;
+using Zorb.UI;
+
+/// Unified cross-platform GPU / 2D graphics IRenderBackend composing ILayoutEngine + ISceneBuilder + IGraphicsContext.
+/// Exposes IHitTester so runtime input dispatching maps pointer coordinates to laid-out UiNodes.
+public sealed class GraphicsRenderBackend : IRenderBackend, IHitTester {
+    readonly RendererCapabilities _caps;
+    readonly IGraphicsContext _context;
+    readonly bool _ownsContext;
+    readonly ILayoutEngine _layoutEngine;
+    readonly ISceneBuilder _sceneBuilder;
+    readonly LayoutHitTester _hitTester;
+    readonly Func<bool>? _availabilityProbe;
+    RenderConfig _config;
+    UiNode? _root;
+    bool _disposed;
+
+    public LayoutBox? LastLayout { get; private set; }
+    public List<DrawCommand> LastFrameCommands { get; private set; }
+    public GraphicsApiKind ApiKind => _context.ApiKind;
+    public IGraphicsContext Context => _context;
+
+    public GraphicsRenderBackend(
+        string id,
+        IGraphicsContext context,
+        int priority = 80,
+        ILayoutEngine? layoutEngine = null,
+        ISceneBuilder? sceneBuilder = null,
+        Func<bool>? availabilityProbe = null,
+        bool ownsContext = true) {
+        _caps = new RendererCapabilities(id, RenderMode.Graphics, priority, false, true, false);
+        _context = context;
+        _ownsContext = ownsContext;
+        _layoutEngine = layoutEngine != null ? layoutEngine : new FlowLayoutEngine();
+        _sceneBuilder = sceneBuilder != null ? sceneBuilder : new DefaultSceneBuilder();
+        _hitTester = new LayoutHitTester();
+        _availabilityProbe = availabilityProbe;
+        _config = RenderConfig.ForMode(RenderMode.Graphics);
+        _root = null;
+        _disposed = false;
+        LastLayout = null;
+        LastFrameCommands = new List<DrawCommand>();
+    }
+
+    public RendererCapabilities Capabilities => _caps;
+
+    public bool IsAvailable() {
+        var probe = _availabilityProbe;
+        if (probe == null) return true;
+        return probe();
+    }
+
+    public void Initialize(RenderConfig config) {
+        _config = config;
+    }
+
+    public void Commit(List<UiPatch> patches, UiNode? rootSnapshot) {
+        _root = rootSnapshot;
+    }
+
+    public void Present() {
+        if (_disposed) {
+            return;
+        }
+        var root = _root;
+        if (root == null) {
+            LastLayout = null;
+            _hitTester.UpdateLayout(null);
+            LastFrameCommands = new List<DrawCommand>();
+            return;
+        }
+        var layout = _layoutEngine.Compute(root, _config.ViewportWidth, _config.ViewportHeight);
+        LastLayout = layout;
+        _hitTester.UpdateLayout(layout);
+        var cmds = _sceneBuilder.Build(layout);
+        LastFrameCommands = cmds;
+
+        _context.BeginFrame(_config.ViewportWidth, _config.ViewportHeight, _config.DevicePixelRatio);
+        for (int i = 0; i < cmds.Count; i++) {
+            _context.Execute(cmds[i]);
+        }
+        _context.EndFrame();
+    }
+
+    public HitTestResult? HitTest(double x, double y) => _hitTester.HitTest(x, y);
+
+    public void Dispose() {
+        if (_disposed) {
+            return;
+        }
+        _disposed = true;
+        _root = null;
+        LastLayout = null;
+        _hitTester.UpdateLayout(null);
+        if (_ownsContext) {
+            _context.Dispose();
+        }
+    }
+}

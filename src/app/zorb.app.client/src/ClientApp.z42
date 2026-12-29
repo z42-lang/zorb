@@ -5,6 +5,7 @@ using Zorb.UI;
 using Zorb.Window;
 using Zorb.Render;
 using Zorb.Render.Graphics;
+using Zorb.Runtime;
 
 /// Internal IAppFeature binding IUiHost lifecycle to IApp.
 internal sealed class ClientUiHostFeature : IAppFeature {
@@ -51,7 +52,7 @@ public sealed class ClientPlatformAdapter : IPlatformAdapter {
     }
 }
 
-/// First-class Desktop / Mobile client application implementing IApp, composed with Zorb.Window and Zorb.Render.Graphics.
+/// First-class Desktop / Mobile client application implementing IApp, composed with Zorb.Window, Zorb.Runtime, and Zorb.Render.Graphics.
 public sealed class ClientApp : IApp {
     readonly IApp _inner;
     readonly ClientPlatformAdapter _platform;
@@ -76,12 +77,13 @@ public sealed class ClientApp : IApp {
 
     public void Start() => _inner.Start();
     public void Stop() => _inner.Stop();
+    public void Dispose() => _inner.Dispose();
     public IAppFeature? FindFeature(string featureId) => _inner.FindFeature(featureId);
     public List<string> ListFeatureIds() => _inner.ListFeatureIds();
     public void SwitchRenderer(RenderConfig newConfig) => Host.SwitchBackend(newConfig);
 }
 
-/// Fluent builder shared by DesktopApp and MobileApp, uniting Zorb.Window and Zorb.Render.Graphics.
+/// Fluent builder shared by DesktopApp and MobileApp, uniting Zorb.Window, Zorb.Runtime, and Zorb.Render.Graphics.
 public sealed class ClientAppBuilder {
     readonly IAppBuilder _inner;
     readonly string _platformName;
@@ -89,7 +91,10 @@ public sealed class ClientAppBuilder {
     RenderConfig? _renderConfig;
     IEventLoop? _eventLoop;
     WindowDescriptor? _windowDescriptor;
-    IGraphicsContext? _graphicsContext;
+    IFrameScheduler? _frameScheduler;
+    IErrorBoundary? _errorBoundary;
+    IGraphicsContextFactory? _graphicsFactory;
+    IGraphicsContext? _sharedGraphicsContext;
     ILayoutEngine? _layoutEngine;
     ISceneBuilder? _sceneBuilder;
     IUiDiffer? _differ;
@@ -105,7 +110,10 @@ public sealed class ClientAppBuilder {
         _renderConfig = null;
         _eventLoop = null;
         _windowDescriptor = null;
-        _graphicsContext = null;
+        _frameScheduler = null;
+        _errorBoundary = null;
+        _graphicsFactory = null;
+        _sharedGraphicsContext = null;
         _layoutEngine = null;
         _sceneBuilder = null;
         _differ = null;
@@ -136,8 +144,25 @@ public sealed class ClientAppBuilder {
         return this;
     }
 
-    public ClientAppBuilder UseGraphicsContext(IGraphicsContext graphicsContext) {
-        _graphicsContext = graphicsContext;
+    public ClientAppBuilder UseFrameScheduler(IFrameScheduler scheduler) {
+        _frameScheduler = scheduler;
+        return this;
+    }
+
+    public ClientAppBuilder UseErrorBoundary(IErrorBoundary boundary) {
+        _errorBoundary = boundary;
+        return this;
+    }
+
+    public ClientAppBuilder UseGraphicsContextFactory(IGraphicsContextFactory factory) {
+        _graphicsFactory = factory;
+        _sharedGraphicsContext = null;
+        return this;
+    }
+
+    public ClientAppBuilder UseGraphicsContext(IGraphicsContext sharedContext) {
+        _sharedGraphicsContext = sharedContext;
+        _graphicsFactory = null;
         return this;
     }
 
@@ -166,24 +191,9 @@ public sealed class ClientAppBuilder {
         if (root == null) {
             throw new Exception("ClientAppBuilder requires a root component via UseRoot(...).");
         }
-        IRendererRegistry registry = new RendererRegistry();
-        var gfx = _graphicsContext;
-        var layoutEngine = _layoutEngine;
-        var sceneBuilder = _sceneBuilder;
-        string platform = _platformName;
-        if (gfx != null) {
-            registry.Register(() => new GraphicsRenderBackend(
-                $"{platform}-graphics", gfx, 100, layoutEngine, sceneBuilder));
-        }
-        registry.Register(() => new HeadlessRenderBackend($"{platform}-headless", 10));
-
-        var effectiveConfig = _renderConfig != null
-            ? _renderConfig
-            : RenderConfig.FromSettings(
-                _inner.Configuration.Get("render.mode"),
-                _inner.Configuration.Get("render.backend"));
-
-        IUiHost host = UiHost.Create(root, registry, effectiveConfig, _differ);
+        var registry = BuildRegistry();
+        var effectiveConfig = ResolveRenderConfig();
+        IUiHost host = UiHost.Create(root, registry, effectiveConfig, _differ, _frameScheduler, _errorBoundary);
         IEventLoop loop = _eventLoop != null ? _eventLoop : new InMemoryEventLoop();
         var desc = _windowDescriptor != null
             ? _windowDescriptor
@@ -192,6 +202,38 @@ public sealed class ClientAppBuilder {
         _inner.UsePlatform(adapter);
         _inner.UseFeature(new ClientUiHostFeature(host));
         return new ClientApp(_inner.Build(), host, loop, adapter);
+    }
+
+    IRendererRegistry BuildRegistry() {
+        IRendererRegistry registry = new RendererRegistry();
+        var gfxFactory = _graphicsFactory;
+        var sharedCtx = _sharedGraphicsContext;
+        var layoutEngine = _layoutEngine;
+        var sceneBuilder = _sceneBuilder;
+        string platform = _platformName;
+        if (gfxFactory != null) {
+            registry.Register(
+                new RendererCapabilities($"{platform}-graphics", RenderMode.Graphics, 100, false, true, false),
+                () => new GraphicsRenderBackend($"{platform}-graphics", gfxFactory.CreateContext(), 100, layoutEngine, sceneBuilder, null, true));
+        } else if (sharedCtx != null) {
+            registry.Register(
+                new RendererCapabilities($"{platform}-graphics", RenderMode.Graphics, 100, false, true, false),
+                () => new GraphicsRenderBackend($"{platform}-graphics", sharedCtx, 100, layoutEngine, sceneBuilder, null, false));
+        }
+        registry.Register(
+            new RendererCapabilities($"{platform}-headless", RenderMode.Headless, 10),
+            () => new HeadlessRenderBackend($"{platform}-headless", 10));
+        return registry;
+    }
+
+    RenderConfig ResolveRenderConfig() {
+        var explicitCfg = _renderConfig;
+        if (explicitCfg != null) {
+            return explicitCfg;
+        }
+        return RenderConfig.FromSettings(
+            _inner.Configuration.Get("render.mode"),
+            _inner.Configuration.Get("render.backend"));
     }
 }
 

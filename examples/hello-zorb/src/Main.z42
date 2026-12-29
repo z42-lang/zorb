@@ -29,14 +29,14 @@ class CounterApp : IComponent {
 
 void Main() {
     var domBridge = new InMemoryDomBridge();
-    var graphicsCtx = new InMemoryGraphicsContext(GraphicsApiKind.Canvas2D);
+    var graphicsSurface = new InMemoryGraphicsSurface(GraphicsApiKind.Canvas2D, 800.0, 600.0, 2.0);
     var root = new CounterApp();
 
-    // 1. Assemble WebApp with DOM + unified GPU/Graphics + HTML backends
+    // 1. Assemble WebApp with DOM + unified GPU/Graphics surface + HTML backends
     var app = WebApp.CreateBuilder("hello-zorb")
         .UseRoot(root)
         .UseDomBridge(domBridge)
-        .UseGraphicsContext(graphicsCtx)
+        .UseGraphicsContextFactory(graphicsSurface)
         .UseRenderConfig(RenderConfig.ForMode(RenderMode.Dom))
         .Build();
 
@@ -49,7 +49,7 @@ void Main() {
 
     // 3. Dynamically switch to unified Graphics/GPU mode (Canvas2D/WebGPU) at runtime without losing state
     app.SwitchRenderer(RenderConfig.ForMode(RenderMode.Graphics).WithViewport(800.0, 600.0, 2.0));
-    Console.WriteLine($"Switched backend: {app.Host.ActiveBackendId} [{graphicsCtx.ApiKind}] (Count={root.Count.Value}, Draw calls: {graphicsCtx.DrawCalls.Count})");
+    Console.WriteLine($"Switched backend: {app.Host.ActiveBackendId} [{graphicsSurface.ApiKind}] (Count={root.Count.Value}, Draw calls: {graphicsSurface.CreatedContexts[0].DrawCalls.Count})");
 
     // 4. Emit full HTML5 page via Zorb.Render.Html.HtmlDocument
     var doc = new HtmlDocument("hello-zorb", "zorb starter app");

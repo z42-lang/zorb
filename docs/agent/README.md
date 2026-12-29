@@ -12,6 +12,7 @@
 | 声明式 UI 模型（ui） | [src/ui](../../src/ui/README.md) | [rendering-architecture](../../docs/internals/src/rendering-architecture.md) · [architecture](rules/architecture.md) |
 | 窗口、消息与事件循环（window） | [src/window](../../src/window/README.md) | [module-dependency-graph](../../docs/internals/src/module-dependency-graph.md) · [architecture](rules/architecture.md) |
 | 渲染抽象与引擎（render / html / graphics） | [src/render](../../src/render/README.md) | [rendering-architecture](../../docs/internals/src/rendering-architecture.md) · [architecture](rules/architecture.md) |
+| 响应式 UI 运行时（runtime） | [src/runtime](../../src/runtime/README.md) | [module-dependency-graph](../../docs/internals/src/module-dependency-graph.md) · [architecture](rules/architecture.md) |
 | 应用内核与各应用类型（app / server / web / client） | [src/app](../../src/app/README.md) | [architecture](rules/architecture.md) |
 | 原生宿主桥接占位（web / desktop / mobile / server） | [src/platforms](../../src/platforms/README.md) | [internals](../../docs/internals/src/README.md) · [architecture](rules/architecture.md) |
 | 开发者 CLI | [src/cli](../../src/cli/README.md) | [reference](../../docs/reference/src/README.md) |

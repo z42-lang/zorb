@@ -19,52 +19,59 @@ class WebCounterComponent : IComponent {
         var sig = _clicks;
         int n = ctx.Watch(sig);
         return Ui.Column(
-            Ui.Heading($"Mode:{ctx.ActiveBackendId}", 1),
-            Ui.Text($"Clicks:{n}"),
-            Ui.Button("Click", () => sig.Set(sig.Value + 1))
-        ).WithStyle(new UiStyle().WithPadding(EdgeInsets.All(12.0)).WithGap(6.0));
+            Ui.Heading($"Mode:{ctx.ActiveBackendId}", 1).WithStyle(new UiStyle().WithSize(200.0, 40.0)),
+            Ui.Text($"Clicks:{n}").WithStyle(new UiStyle().WithSize(200.0, 30.0)),
+            Ui.Button("Click", () => sig.Set(sig.Value + 1)).WithStyle(new UiStyle().WithSize(200.0, 40.0))
+        ).WithStyle(new UiStyle().WithSize(200.0, 200.0));
     }
 }
 
+class WebBridgeProbe {
+    public string Popped = "";
+    public string Received = "";
+}
+
 [Test]
-void WebAppDynamicallySwitchesBetweenDomGraphicsAndHtmlBackends() {
+void WebAppRoundTripGraphicsDomGraphicsCreatesFreshContextsAndDispatchesHitTestedClicks() {
     var domBridge = new InMemoryDomBridge();
-    var gfxCtx = new InMemoryGraphicsContext(GraphicsApiKind.WebGpu);
+    var surface = new InMemoryGraphicsSurface(GraphicsApiKind.WebGpu, 800.0, 600.0, 2.0);
     ISignal<int> clicks = new Signal<int>(0);
 
     var app = WebApp.CreateBuilder("web-demo")
         .UseRoot(new WebCounterComponent(clicks))
         .UseDomBridge(domBridge)
-        .UseGraphicsContext(gfxCtx)
-        .UseRenderConfig(RenderConfig.ForMode(RenderMode.Dom))
+        .UseGraphicsContextFactory(surface)
+        .UseRenderConfig(RenderConfig.ForMode(RenderMode.Graphics).WithViewport(800.0, 600.0, 2.0))
         .Build();
 
+    // 1. Start in Graphics mode -> creates context #1
     app.Start();
-    Assert.Equal("web", app.PlatformName);
-    Assert.Equal(WebApp.DomBackendId, app.Host.ActiveBackendId);
-    Assert.Equal(RenderMode.Dom, app.Host.ActiveRenderMode);
-    Assert.Equal(4, domBridge.Operations.Count);
-    Assert.Equal(0, gfxCtx.DrawCalls.Count);
-
-    Assert.True(app.Host.DispatchEvent("0.2", UiEvent.Click()));
-    Assert.Equal(1, clicks.Value);
-    Assert.Equal(5, domBridge.Operations.Count);
-    Assert.Equal("text 0.1 \"Clicks:1\"", domBridge.Operations[4]);
-
-    app.SwitchRenderer(RenderConfig.ForMode(RenderMode.Graphics).WithViewport(800.0, 600.0, 2.0));
     Assert.Equal(WebApp.GraphicsBackendId, app.Host.ActiveBackendId);
-    Assert.Equal(RenderMode.Graphics, app.Host.ActiveRenderMode);
-    Assert.Equal(1, clicks.Value);
-    Assert.True(gfxCtx.DrawCalls.Count > 0);
-    Assert.Equal("begin[WebGpu] 800x600@2", gfxCtx.DrawCalls[0]);
+    Assert.Equal(1, surface.CreatedContexts.Count);
+    Assert.Equal("begin[WebGpu] 800x600@2", surface.CreatedContexts[0].DrawCalls[0]);
 
-    int beforeCalls = gfxCtx.DrawCalls.Count;
+    // 2. Hit-tested pointer click at (50, 85) hits Button ("0.2") at y=[70..110]!
+    Assert.True(app.Host.DispatchPointerClick(50.0, 85.0));
+    Assert.Equal(1, clicks.Value);
+
+    // 3. Switch Graphics -> DOM -> context #1 disposed exactly once
+    app.SwitchRenderer(RenderConfig.ForMode(RenderMode.Dom));
+    Assert.Equal(WebApp.DomBackendId, app.Host.ActiveBackendId);
+    Assert.Equal(1, surface.CreatedContexts[0].DisposeCount);
     Assert.True(app.Host.DispatchEvent("0.2", UiEvent.Click()));
     Assert.Equal(2, clicks.Value);
-    Assert.True(gfxCtx.DrawCalls.Count > beforeCalls);
 
+    // 4. Switch DOM -> Graphics (round-trip!) -> fresh context #2 created and renders cleanly!
+    app.SwitchRenderer(RenderConfig.ForMode(RenderMode.Graphics).WithViewport(1024.0, 768.0, 1.0));
+    Assert.Equal(WebApp.GraphicsBackendId, app.Host.ActiveBackendId);
+    Assert.Equal(2, surface.CreatedContexts.Count);
+    Assert.Equal(0, surface.CreatedContexts[1].DisposeCount);
+    Assert.Equal("begin[WebGpu] 1024x768@1", surface.CreatedContexts[1].DrawCalls[0]);
+    Assert.Equal(2, clicks.Value);
+
+    // 5. Switch to HTML SSR and verify rendered markup
     app.SwitchRenderer(RenderConfig.ForMode(RenderMode.Ssr));
-    Assert.Equal(WebApp.HtmlBackendId, app.Host.ActiveBackendId);
+    Assert.Equal(1, surface.CreatedContexts[1].DisposeCount);
     string html = app.RenderHtml(new HtmlDocument("Demo"));
     Assert.True(html.Contains("Clicks:2"));
 
@@ -73,7 +80,7 @@ void WebAppDynamicallySwitchesBetweenDomGraphicsAndHtmlBackends() {
 
 [Test]
 void WebAppResolvesRenderModeFromConfigurationAndSiteAppExportsCleanSsg() {
-    var gfxCtx = new InMemoryGraphicsContext(GraphicsApiKind.Canvas2D);
+    var surface = new InMemoryGraphicsSurface(GraphicsApiKind.Canvas2D);
     var cfg = new ConfigurationBuilder()
         .AddInMemory("render.mode", "graphics")
         .Build();
@@ -81,11 +88,12 @@ void WebAppResolvesRenderModeFromConfigurationAndSiteAppExportsCleanSsg() {
     var app = WebApp.CreateBuilder("cfg-web")
         .UseConfiguration(cfg)
         .UseRoot(new WebCounterComponent(new Signal<int>(7)))
-        .UseGraphicsContext(gfxCtx)
+        .UseGraphicsContextFactory(surface)
         .Build();
     app.Start();
     Assert.Equal(WebApp.GraphicsBackendId, app.Host.ActiveBackendId);
     app.Stop();
+    Assert.Equal(1, surface.CreatedContexts[0].DisposeCount);
 
     var doc = new HtmlDocument("Site Demo", "SSG test")
         .WithoutRootWrapper()
@@ -95,11 +103,6 @@ void WebAppResolvesRenderModeFromConfigurationAndSiteAppExportsCleanSsg() {
     var res = SiteApp.Export("site-demo", new WebCounterComponent(new Signal<int>(3)), "artifacts/test-site-app", doc, assets);
     Assert.Equal(2, res.WrittenFiles.Count);
     Assert.True(res.TotalBytes > 100);
-}
-
-class WebBridgeProbe {
-    public string Popped = "";
-    public string Received = "";
 }
 
 [Test]

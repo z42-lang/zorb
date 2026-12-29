@@ -1,0 +1,111 @@
+namespace Zorb.Render.Graphics;
+
+using Std.Collections;
+using Zorb.UI;
+
+/// Discriminator for backend-agnostic 2D / GPU drawing commands.
+public enum DrawCommandKind {
+    Clear,
+    FillRect,
+    StrokeRect,
+    DrawText,
+    PushClip,
+    PopClip
+}
+
+/// Low-level, backend-agnostic drawing command emitted by ISceneBuilder.
+public sealed class DrawCommand {
+    readonly Rect _bounds;
+    readonly Color _color;
+    public DrawCommandKind Kind { get; }
+    public Rect Bounds => _bounds;
+    public Color Color => _color;
+    public double StrokeWidth { get; }
+    public double BorderRadius { get; }
+    public string? Text { get; }
+    public double X { get; }
+    public double Y { get; }
+    public double FontSize { get; }
+
+    DrawCommand(
+        DrawCommandKind kind,
+        Rect bounds,
+        Color color,
+        double strokeWidth = 0.0,
+        double borderRadius = 0.0,
+        string? text = null,
+        double x = 0.0,
+        double y = 0.0,
+        double fontSize = 0.0) {
+        Kind = kind;
+        _bounds = bounds;
+        _color = color;
+        StrokeWidth = strokeWidth;
+        BorderRadius = borderRadius;
+        Text = text;
+        X = x;
+        Y = y;
+        FontSize = fontSize;
+    }
+
+    public static DrawCommand Clear(Color color) =>
+        new DrawCommand(DrawCommandKind.Clear, Rect.Zero, color);
+
+    public static DrawCommand FillRect(Rect bounds, Color color, double borderRadius = 0.0) =>
+        new DrawCommand(DrawCommandKind.FillRect, bounds, color, 0.0, borderRadius);
+
+    public static DrawCommand StrokeRect(Rect bounds, Color color, double strokeWidth, double borderRadius = 0.0) =>
+        new DrawCommand(DrawCommandKind.StrokeRect, bounds, color, strokeWidth, borderRadius);
+
+    public static DrawCommand DrawText(string text, double x, double y, double fontSize, Color color) =>
+        new DrawCommand(DrawCommandKind.DrawText, Rect.Zero, color, 0.0, 0.0, text, x, y, fontSize);
+
+    public static DrawCommand PushClip(Rect bounds) =>
+        new DrawCommand(DrawCommandKind.PushClip, bounds, Color.Transparent);
+
+    public static DrawCommand PopClip() =>
+        new DrawCommand(DrawCommandKind.PopClip, Rect.Zero, Color.Transparent);
+}
+
+/// Independent scene-painting subcomponent contract converting laid-out boxes to DrawCommands.
+public interface ISceneBuilder {
+    List<DrawCommand> Build(LayoutBox root);
+}
+
+/// Default scene painter converting a LayoutBox tree into DrawCommands.
+public sealed class DefaultSceneBuilder : ISceneBuilder {
+    public List<DrawCommand> Build(LayoutBox root) {
+        var commands = new List<DrawCommand>();
+        commands.Add(DrawCommand.Clear(Color.White));
+        EmitBox(root, commands);
+        return commands;
+    }
+
+    static void EmitBox(LayoutBox box, List<DrawCommand> commands) {
+        var node = box.Node;
+        var style = node.Style;
+        if (style.HasBackground) {
+            commands.Add(DrawCommand.FillRect(box.Bounds, style.Background, style.BorderRadius));
+        } else if (node.Kind == UiNodeKind.Button) {
+            commands.Add(DrawCommand.FillRect(box.Bounds, Color.Rgb(235, 238, 245), style.BorderRadius));
+            commands.Add(DrawCommand.StrokeRect(box.Bounds, Color.Rgb(160, 170, 190), 1.0, style.BorderRadius));
+        } else if (node.Kind == UiNodeKind.Code || node.Kind == UiNodeKind.TextArea) {
+            commands.Add(DrawCommand.FillRect(box.Bounds, Color.Rgb(245, 247, 250), style.BorderRadius));
+            commands.Add(DrawCommand.StrokeRect(box.Bounds, Color.Rgb(210, 215, 224), 1.0, style.BorderRadius));
+        } else if (node.Kind == UiNodeKind.Vector) {
+            commands.Add(DrawCommand.StrokeRect(box.Bounds, Color.Rgb(168, 96, 10), 1.5, 4.0));
+        }
+
+        var text = node.Text;
+        if (text != null && text.Length > 0) {
+            var fg = style.HasForeground ? style.Foreground : Color.Black;
+            double tx = box.Bounds.X + style.Padding.Left;
+            double ty = box.Bounds.Y + style.Padding.Top + style.FontSize;
+            commands.Add(DrawCommand.DrawText(text, tx, ty, style.FontSize, fg));
+        }
+
+        for (int i = 0; i < box.Children.Count; i++) {
+            EmitBox(box.Children[i], commands);
+        }
+    }
+}

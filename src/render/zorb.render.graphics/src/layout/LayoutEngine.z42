@@ -1,0 +1,118 @@
+namespace Zorb.Render.Graphics;
+
+using Std.Collections;
+using Zorb.UI;
+
+/// Laid-out UiNode paired with its computed screen-space Rect.
+public sealed class LayoutBox {
+    readonly Rect _bounds;
+    public UiNode Node { get; }
+    public Rect Bounds => _bounds;
+    public List<LayoutBox> Children { get; }
+
+    public LayoutBox(UiNode node, Rect bounds) {
+        Node = node;
+        _bounds = bounds;
+        Children = new List<LayoutBox>();
+    }
+}
+
+/// Independent layout calculation subcomponent contract.
+public interface ILayoutEngine {
+    LayoutBox Compute(UiNode root, double viewportWidth, double viewportHeight);
+}
+
+/// Baseline flow layout engine (Column / Row) implementing ILayoutEngine.
+public sealed class FlowLayoutEngine : ILayoutEngine {
+    public LayoutBox Compute(UiNode root, double viewportWidth, double viewportHeight) {
+        return LayoutNode(root, 0.0, 0.0, viewportWidth, viewportHeight);
+    }
+
+    static LayoutBox LayoutNode(UiNode node, double x, double y, double availW, double availH) {
+        var style = node.Style;
+        double w = style.Width >= 0.0 ? style.Width : availW;
+        double h = style.Height >= 0.0 ? style.Height : EstimateHeight(node, availH);
+        var box = new LayoutBox(node, new Rect(x, y, w, h));
+
+        double innerX = x + style.Padding.Left;
+        double innerY = y + style.Padding.Top;
+        double innerW = w - style.Padding.Left - style.Padding.Right;
+        double innerH = h - style.Padding.Top - style.Padding.Bottom;
+        if (innerW < 0.0) innerW = 0.0;
+        if (innerH < 0.0) innerH = 0.0;
+
+        double cursorX = innerX;
+        double cursorY = innerY;
+        for (int i = 0; i < node.Children.Count; i++) {
+            var child = node.Children[i];
+            var childBox = LayoutNode(child, cursorX, cursorY, innerW, innerH);
+            box.Children.Add(childBox);
+            if (style.Direction == LayoutDirection.Row) {
+                cursorX = cursorX + childBox.Bounds.Width + style.Gap;
+            } else {
+                cursorY = cursorY + childBox.Bounds.Height + style.Gap;
+            }
+        }
+        return box;
+    }
+
+    static double EstimateHeight(UiNode node, double availH) {
+        var k = node.Kind;
+        if (k == UiNodeKind.Text
+            || k == UiNodeKind.PlainText
+            || k == UiNodeKind.Strong
+            || k == UiNodeKind.Emphasis
+            || k == UiNodeKind.InlineCode
+            || k == UiNodeKind.Paragraph
+            || k == UiNodeKind.ListItem
+            || k == UiNodeKind.Heading
+            || k == UiNodeKind.Link
+            || k == UiNodeKind.Button
+            || k == UiNodeKind.Input) {
+            return node.Style.FontSize * 1.5 + node.Style.Padding.Top + node.Style.Padding.Bottom;
+        }
+        if (k == UiNodeKind.Vector) {
+            return 24.0;
+        }
+        if (k == UiNodeKind.Code || k == UiNodeKind.TextArea) {
+            return node.Style.FontSize * 6.0 + node.Style.Padding.Top + node.Style.Padding.Bottom;
+        }
+        return availH;
+    }
+}
+
+/// Hit tester resolving pointer (x, y) coordinates against a computed LayoutBox tree.
+public sealed class LayoutHitTester : IHitTester {
+    LayoutBox? _rootBox;
+
+    public LayoutHitTester(LayoutBox? rootBox = null) {
+        _rootBox = rootBox;
+    }
+
+    public void UpdateLayout(LayoutBox? rootBox) {
+        _rootBox = rootBox;
+    }
+
+    public HitTestResult? HitTest(double x, double y) {
+        var root = _rootBox;
+        if (root == null) {
+            return null;
+        }
+        return HitTestBox(root, "0", x, y);
+    }
+
+    static HitTestResult? HitTestBox(LayoutBox box, string path, double x, double y) {
+        var r = box.Bounds;
+        bool inside = x >= r.X && x <= r.X + r.Width && y >= r.Y && y <= r.Y + r.Height;
+        if (!inside) {
+            return null;
+        }
+        for (int i = box.Children.Count - 1; i >= 0; i--) {
+            var childHit = HitTestBox(box.Children[i], $"{path}.{i}", x, y);
+            if (childHit != null) {
+                return childHit;
+            }
+        }
+        return new HitTestResult(path, box.Node);
+    }
+}

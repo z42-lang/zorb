@@ -6,6 +6,7 @@ using Zorb.Window;
 using Zorb.Render;
 using Zorb.Render.Html;
 using Zorb.Render.Graphics;
+using Zorb.Runtime;
 
 /// Internal IAppFeature mounting and disposing IUiHost in lockstep with IApp lifecycle.
 internal sealed class WebUiHostFeature : IAppFeature {
@@ -49,7 +50,8 @@ public sealed class WebPlatformAdapter : IPlatformAdapter {
     }
 }
 
-/// First-class Web application implementing IApp with unified IEventLoop/IWindow and runtime DOM / Graphics / HTML switching.
+/// First-class Web application implementing IApp with unified IEventLoop/IWindow, zorb.runtime IUiHost,
+/// and safe round-trip DOM <-> Graphics <-> HTML switching.
 public sealed class WebApp : IApp {
     readonly IApp _inner;
     readonly WebPlatformAdapter _platform;
@@ -79,6 +81,7 @@ public sealed class WebApp : IApp {
 
     public void Start() => _inner.Start();
     public void Stop() => _inner.Stop();
+    public void Dispose() => _inner.Dispose();
     public IAppFeature? FindFeature(string featureId) => _inner.FindFeature(featureId);
     public List<string> ListFeatureIds() => _inner.ListFeatureIds();
 
@@ -86,8 +89,14 @@ public sealed class WebApp : IApp {
     public void SwitchRenderer(RenderConfig newConfig) => Host.SwitchBackend(newConfig);
 
     /// Renders the mounted UI tree into a full HTML5 document.
-    public string RenderHtml(IHtmlDocument document, IHtmlRenderer? renderer = null) =>
-        document.RenderHost(Host, renderer);
+    public string RenderHtml(IHtmlDocument document, IHtmlRenderer? renderer = null) {
+        var tree = Host.CurrentTree;
+        if (tree == null) {
+            Host.Mount();
+            tree = Host.CurrentTree;
+        }
+        return tree != null ? document.RenderHtml(tree, renderer) : "";
+    }
 
     /// Exports the mounted UI tree and static assets to a directory.
     public StaticSiteBuildResult ExportStaticSite(
@@ -96,19 +105,30 @@ public sealed class WebApp : IApp {
         List<StaticAsset>? assets = null,
         IStaticSiteExporter? exporter = null) {
         IStaticSiteExporter eff = exporter != null ? exporter : new StaticSiteExporter();
-        return eff.ExportHost(outputDir, Host, document, assets);
+        var tree = Host.CurrentTree;
+        if (tree == null) {
+            Host.Mount();
+            tree = Host.CurrentTree;
+        }
+        if (tree == null) {
+            throw new Exception("WebApp has no mounted UI tree to export.");
+        }
+        return eff.Export(outputDir, tree, document, assets);
     }
 }
 
-/// Fluent builder for assembling a WebApp (IEventLoop/IWindow + DOM + unified GPU/Canvas Graphics + HTML SSR/SSG).
+/// Fluent builder for assembling a WebApp (IEventLoop/IWindow + zorb.runtime + DOM/Graphics/HTML).
 public sealed class WebAppBuilder {
     readonly IAppBuilder _inner;
     IComponent? _root;
     RenderConfig? _renderConfig;
     IEventLoop? _eventLoop;
     WindowDescriptor? _windowDescriptor;
+    IFrameScheduler? _frameScheduler;
+    IErrorBoundary? _errorBoundary;
     IDomBridge? _domBridge;
-    IGraphicsContext? _graphicsContext;
+    IGraphicsContextFactory? _graphicsFactory;
+    IGraphicsContext? _sharedGraphicsContext;
     ILayoutEngine? _layoutEngine;
     ISceneBuilder? _sceneBuilder;
     IUiDiffer? _differ;
@@ -125,8 +145,11 @@ public sealed class WebAppBuilder {
         _renderConfig = null;
         _eventLoop = null;
         _windowDescriptor = null;
+        _frameScheduler = null;
+        _errorBoundary = null;
         _domBridge = null;
-        _graphicsContext = null;
+        _graphicsFactory = null;
+        _sharedGraphicsContext = null;
         _layoutEngine = null;
         _sceneBuilder = null;
         _differ = null;
@@ -159,13 +182,32 @@ public sealed class WebAppBuilder {
         return this;
     }
 
+    public WebAppBuilder UseFrameScheduler(IFrameScheduler scheduler) {
+        _frameScheduler = scheduler;
+        return this;
+    }
+
+    public WebAppBuilder UseErrorBoundary(IErrorBoundary boundary) {
+        _errorBoundary = boundary;
+        return this;
+    }
+
     public WebAppBuilder UseDomBridge(IDomBridge bridge) {
         _domBridge = bridge;
         return this;
     }
 
-    public WebAppBuilder UseGraphicsContext(IGraphicsContext graphicsContext) {
-        _graphicsContext = graphicsContext;
+    /// Preferred: supplies a factory (or IGraphicsSurface) producing a fresh IGraphicsContext per backend activation.
+    public WebAppBuilder UseGraphicsContextFactory(IGraphicsContextFactory factory) {
+        _graphicsFactory = factory;
+        _sharedGraphicsContext = null;
+        return this;
+    }
+
+    /// Supplies a caller-owned IGraphicsContext (not disposed on backend switch so round-trip switching stays safe).
+    public WebAppBuilder UseGraphicsContext(IGraphicsContext sharedContext) {
+        _sharedGraphicsContext = sharedContext;
+        _graphicsFactory = null;
         return this;
     }
 
@@ -201,7 +243,7 @@ public sealed class WebAppBuilder {
         }
         var registry = BuildRegistry();
         var effectiveConfig = ResolveRenderConfig();
-        IUiHost host = UiHost.Create(root, registry, effectiveConfig, _differ);
+        IUiHost host = UiHost.Create(root, registry, effectiveConfig, _differ, _frameScheduler, _errorBoundary);
         IEventLoop loop = _eventLoop != null ? _eventLoop : new InMemoryEventLoop();
         var desc = _windowDescriptor != null
             ? _windowDescriptor
@@ -214,18 +256,33 @@ public sealed class WebAppBuilder {
 
     IRendererRegistry BuildRegistry() {
         var domBridge = _domBridge;
-        var gfxCtx = _graphicsContext != null
-            ? _graphicsContext
-            : new InMemoryGraphicsContext(GraphicsApiKind.Canvas2D);
+        var gfxFactory = _graphicsFactory;
+        var sharedCtx = _sharedGraphicsContext;
         var layoutEngine = _layoutEngine;
         var sceneBuilder = _sceneBuilder;
         bool includePaths = _includeHydrationPaths;
 
         IRendererRegistry registry = new RendererRegistry();
-        registry.Register(() => new DomRenderBackend(domBridge, WebApp.DomBackendId, 100));
-        registry.Register(() => new GraphicsRenderBackend(
-            WebApp.GraphicsBackendId, gfxCtx, 80, layoutEngine, sceneBuilder));
-        registry.Register(() => new HtmlRenderBackend(WebApp.HtmlBackendId, 40, includePaths));
+        registry.Register(
+            new RendererCapabilities(WebApp.DomBackendId, RenderMode.Dom, 100, true, false, false),
+            () => new DomRenderBackend(domBridge, WebApp.DomBackendId, 100));
+        registry.Register(
+            new RendererCapabilities(WebApp.GraphicsBackendId, RenderMode.Graphics, 80, false, true, false),
+            () => {
+                if (gfxFactory != null) {
+                    return new GraphicsRenderBackend(
+                        WebApp.GraphicsBackendId, gfxFactory.CreateContext(), 80, layoutEngine, sceneBuilder, null, true);
+                }
+                if (sharedCtx != null) {
+                    return new GraphicsRenderBackend(
+                        WebApp.GraphicsBackendId, sharedCtx, 80, layoutEngine, sceneBuilder, null, false);
+                }
+                return new GraphicsRenderBackend(
+                    WebApp.GraphicsBackendId, new InMemoryGraphicsContext(GraphicsApiKind.Canvas2D), 80, layoutEngine, sceneBuilder, null, true);
+            });
+        registry.Register(
+            new RendererCapabilities(WebApp.HtmlBackendId, RenderMode.Ssr, 40, false, false, true),
+            () => new HtmlRenderBackend(WebApp.HtmlBackendId, 40, includePaths));
         return registry;
     }
 

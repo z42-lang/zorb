@@ -1,31 +1,11 @@
 using Std.Collections;
 using Std.Harness;
-using Zorb.Core;
 using Zorb.UI;
-using Zorb.Render;
 using Zorb.Render.Html;
 
 class StaticDemoPage : IComponent {
     public UiNode Build(IBuildContext ctx) {
         return Ui.Heading("z42 Official", 1);
-    }
-}
-
-class DomCounterComponent : IComponent {
-    readonly ISignal<int> _count;
-
-    public DomCounterComponent(ISignal<int> count) {
-        _count = count;
-    }
-
-    public UiNode Build(IBuildContext ctx) {
-        var sig = _count;
-        int v = ctx.Watch(sig);
-        return Ui.Column(
-            Ui.Heading("DOM Counter", 1),
-            Ui.Text($"Value:{v}"),
-            Ui.Button("+", () => sig.Set(sig.Value + 1))
-        );
     }
 }
 
@@ -74,12 +54,7 @@ void HtmlRendererEmitsLandmarksVectorsAndCleanSsgWithoutPaths() {
 }
 
 [Test]
-void HtmlDocumentAndStaticSiteExporterWorkDirectlyWithUiHostWithoutAppLayer() {
-    IRendererRegistry registry = new RendererRegistry();
-    registry.Register(() => new HtmlRenderBackend("html", 100, false));
-    IUiHost host = UiHost.Create(new StaticDemoPage(), registry, RenderConfig.ForMode(RenderMode.Ssr));
-    host.Mount();
-
+void HtmlDocumentAndStaticSiteExporterWorkDirectlyWithoutRuntimeOrAppLayer() {
     var doc = new HtmlDocument("z42", "Systems language")
         .WithBodyId("top")
         .WithoutRootWrapper()
@@ -90,7 +65,7 @@ void HtmlDocumentAndStaticSiteExporterWorkDirectlyWithUiHostWithoutAppLayer() {
         .AddStylesheet("./styles.css")
         .AddDeferredScript("./script.js");
 
-    string html = doc.RenderHost(host, null);
+    string html = doc.RenderComponent(new StaticDemoPage(), null);
     Assert.True(html.Contains("<body id=\"top\">"));
     Assert.False(html.Contains("zorb-root"));
     Assert.False(html.Contains("data-zorb-path"));
@@ -103,33 +78,43 @@ void HtmlDocumentAndStaticSiteExporterWorkDirectlyWithUiHostWithoutAppLayer() {
     var assets = new List<StaticAsset>();
     assets.Add(new StaticAsset("styles.css", "body{margin:0;}"));
     assets.Add(new StaticAsset(".nojekyll", ""));
-    var result = exporter.ExportHost("artifacts/test-ssg-out", host, doc, assets);
+    var result = exporter.ExportComponent("artifacts/test-ssg-out", new StaticDemoPage(), doc, assets);
     Assert.Equal(3, result.WrittenFiles.Count);
     Assert.True(result.TotalBytes > html.Length);
-
-    host.Dispose();
 }
 
 [Test]
-void DomRenderBackendMountsAndAppliesIncrementalTextPatches() {
+void DomRenderBackendRemovesStaleAttributesAndMovesKeyedElements() {
     var bridge = new InMemoryDomBridge();
-    ISignal<int> count = new Signal<int>(0);
-    IRendererRegistry registry = new RendererRegistry();
-    registry.Register(() => new DomRenderBackend(bridge));
+    var backend = new DomRenderBackend(bridge);
+    IUiDiffer differ = new DefaultUiDiffer();
 
-    IUiHost host = UiHost.Create(new DomCounterComponent(count), registry, RenderConfig.ForMode(RenderMode.Dom));
-    host.Mount();
+    var prev = Ui.Column(
+        Ui.Button("Save").WithKey("b1").WithProp("disabled", "true").WithProp("aria-busy", "true"),
+        Ui.Text("Note").WithKey("t1")
+    );
+    backend.Commit(differ.Diff(null, prev), prev);
 
-    Assert.Equal("dom", host.ActiveBackendId);
-    Assert.Equal(4, bridge.Operations.Count);
-    Assert.Equal("mount 0 <div>", bridge.Operations[0]);
-    Assert.Equal("mount 0.0 <h1> \"DOM Counter\"", bridge.Operations[1]);
+    // Remove disabled & aria-busy, and reorder keyed children
+    var next = Ui.Column(
+        Ui.Text("Note").WithKey("t1"),
+        Ui.Button("Save").WithKey("b1")
+    );
+    backend.Commit(differ.Diff(prev, next), next);
 
-    Assert.True(host.DispatchEvent("0.2", UiEvent.Click()));
-    Assert.Equal(1, count.Value);
-    Assert.Equal(5, bridge.Operations.Count);
-    Assert.Equal("text 0.1 \"Value:1\"", bridge.Operations[4]);
+    bool sawRemoveDisabled = false;
+    bool sawRemoveAria = false;
+    bool sawMove = false;
+    for (int i = 0; i < bridge.Operations.Count; i++) {
+        string op = bridge.Operations[i];
+        if (op.Contains("remove-attr") && op.Contains("disabled")) sawRemoveDisabled = true;
+        if (op.Contains("remove-attr") && op.Contains("aria-busy")) sawRemoveAria = true;
+        if (op.StartsWith("move 0 ")) sawMove = true;
+    }
+    Assert.True(sawRemoveDisabled);
+    Assert.True(sawRemoveAria);
+    Assert.True(sawMove);
 
-    host.Dispose();
+    backend.Dispose();
     Assert.Equal("clear-root", bridge.Operations[bridge.Operations.Count - 1]);
 }

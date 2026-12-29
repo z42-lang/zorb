@@ -1,0 +1,59 @@
+namespace Zorb.Render.Graphics;
+
+using Std.Collections;
+
+/// GPU font resource registry contract shared across Canvas2D, WebGPU, Skia, WGPU, Metal, and Vulkan.
+public interface IFontRegistry {
+    void RegisterFont(string family, string sourcePath);
+    bool HasFont(string family);
+}
+
+/// Default in-memory font registry.
+public sealed class InMemoryFontRegistry : IFontRegistry {
+    readonly Dictionary<string, string> _fonts = new Dictionary<string, string>();
+
+    public void RegisterFont(string family, string sourcePath) {
+        _fonts[family] = sourcePath;
+    }
+
+    public bool HasFont(string family) => _fonts.ContainsKey(family);
+}
+
+/// GPU texture / glyph atlas allocation contract.
+public interface ITextureAtlas {
+    int Allocate(string key, int width, int height);
+    bool Contains(string key);
+    void Release(int textureId);
+}
+
+/// Default in-memory texture atlas for deterministic testing.
+public sealed class InMemoryTextureAtlas : ITextureAtlas {
+    readonly Dictionary<string, int> _byKey = new Dictionary<string, int>();
+    readonly Dictionary<int, string> _byId = new Dictionary<int, string>();
+    int _nextId;
+
+    public InMemoryTextureAtlas() {
+        _nextId = 1;
+    }
+
+    public int Allocate(string key, int width, int height) {
+        if (_byKey.ContainsKey(key)) {
+            return _byKey[key];
+        }
+        int id = _nextId;
+        _nextId = _nextId + 1;
+        _byKey[key] = id;
+        _byId[id] = key;
+        return id;
+    }
+
+    public bool Contains(string key) => _byKey.ContainsKey(key);
+
+    public void Release(int textureId) {
+        if (_byId.ContainsKey(textureId)) {
+            string key = _byId[textureId];
+            _byId.Remove(textureId);
+            _byKey.Remove(key);
+        }
+    }
+}

@@ -1,0 +1,131 @@
+using Std.Harness;
+using Zorb.Core;
+using Zorb.UI;
+using Zorb.Render;
+using Zorb.Runtime;
+
+class StatefulCounter : IStatefulComponent {
+    readonly ISignal<int> _a;
+    readonly ISignal<int> _b;
+    public int MountCount { get; private set; }
+    public int UnmountCount { get; private set; }
+
+    public StatefulCounter(ISignal<int> a, ISignal<int> b) {
+        _a = a;
+        _b = b;
+    }
+
+    public void OnMount() { MountCount = MountCount + 1; }
+    public void OnUnmount() { UnmountCount = UnmountCount + 1; }
+
+    public UiNode Build(IBuildContext ctx) {
+        var sa = _a;
+        int va = ctx.Watch(sa);
+        int vb = ctx.Watch(_b);
+        return Ui.Column(
+            Ui.Heading($"Backend:{ctx.ActiveBackendId}", 1),
+            Ui.Text($"Sum:{va + vb}"),
+            Ui.Button("Inc", () => sa.Set(sa.Value + 1))
+        );
+    }
+}
+
+class BrokenComponent : IComponent {
+    public UiNode Build(IBuildContext ctx) {
+        throw new Exception("render crash");
+    }
+}
+
+class FallbackBoundary : IErrorBoundary {
+    public string LastError { get; private set; }
+    public FallbackBoundary() { LastError = ""; }
+
+    public UiNode RenderFallback(Exception error) {
+        LastError = error.Message;
+        return Ui.Text($"Fallback:{error.Message}");
+    }
+}
+
+class FailingInitBackend : IRenderBackend {
+    readonly RendererCapabilities _caps = new RendererCapabilities("broken", RenderMode.Headless, 1);
+    public bool Disposed { get; private set; }
+    public RendererCapabilities Capabilities => _caps;
+    public bool IsAvailable() => true;
+    public void Initialize(RenderConfig config) { throw new Exception("gpu init failed"); }
+    public void Commit(Std.Collections.List<UiPatch> patches, UiNode? rootSnapshot) { }
+    public void Present() { }
+    public void Dispose() { Disposed = true; }
+}
+
+[Test]
+void ExternalSignalMutationsCoalesceIntoSingleScheduledFrameFlush() {
+    ISignal<int> a = new Signal<int>(1);
+    ISignal<int> b = new Signal<int>(2);
+    var comp = new StatefulCounter(a, b);
+    var frameScheduler = new ManualFrameScheduler();
+    var backend = new HeadlessRenderBackend("h1", 100);
+
+    IRendererRegistry registry = new RendererRegistry();
+    registry.Register(backend.Capabilities, () => backend);
+
+    var host = UiHost.Create(comp, registry, RenderConfig.ForBackend("h1"), null, frameScheduler);
+    host.Mount();
+    Assert.Equal(1, comp.MountCount);
+    Assert.Equal(1, host.BuildCount);
+    Assert.Equal(1, backend.PresentCount);
+
+    // Rapid external mutations coalesce into ONE scheduled frame!
+    a.Set(10);
+    b.Set(20);
+    a.Set(30);
+    Assert.Equal(1, frameScheduler.PendingCount);
+    Assert.Equal(1, host.BuildCount);
+
+    Assert.Equal(1, frameScheduler.Step(16.6));
+    Assert.Equal(2, host.BuildCount);
+    Assert.Equal(2, backend.PresentCount);
+    var tree = host.CurrentTree;
+    Assert.True(tree != null);
+    if (tree != null) {
+        Assert.Equal("Sum:50", tree.Children[1].Text);
+    }
+
+    host.Dispose();
+    Assert.Equal(1, comp.UnmountCount);
+    Assert.True(backend.Disposed);
+}
+
+[Test]
+void ErrorBoundaryRecoversFromBuildCrashAndSwitchBackendPreservesOldBackendOnInitFailure() {
+    var boundary = new FallbackBoundary();
+    var backendA = new HeadlessRenderBackend("ok-a", 100);
+    var brokenBackend = new FailingInitBackend();
+
+    IRendererRegistry registry = new RendererRegistry();
+    registry.Register(backendA.Capabilities, () => backendA);
+    registry.Register(brokenBackend.Capabilities, () => brokenBackend);
+
+    var host = UiHost.Create(new BrokenComponent(), registry, RenderConfig.ForBackend("ok-a"), null, null, boundary);
+    host.Mount();
+    Assert.Equal("render crash", boundary.LastError);
+    var tree = host.CurrentTree;
+    Assert.True(tree != null);
+    if (tree != null) {
+        Assert.Equal("Fallback:render crash", tree.Text);
+    }
+
+    // Attempt switch to backend that fails Initialize -> old backend MUST stay alive!
+    bool threw = false;
+    try {
+        host.SwitchBackend(RenderConfig.ForBackend("broken"));
+    } catch (Exception) {
+        threw = true;
+    }
+    Assert.True(threw);
+    Assert.True(brokenBackend.Disposed);
+    Assert.False(backendA.Disposed);
+    Assert.Equal("ok-a", host.ActiveBackendId);
+
+    host.Dispose();
+    Assert.True(backendA.Disposed);
+}

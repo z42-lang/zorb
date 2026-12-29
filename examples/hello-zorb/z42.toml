@@ -12,4 +12,5 @@ license     = "MIT"
 "zorb.render"          = { path = "../../src/render/zorb.render" }
 "zorb.render.html"     = { path = "../../src/render/zorb.render.html" }
 "zorb.render.graphics" = { path = "../../src/render/zorb.render.graphics" }
+"zorb.runtime"         = { path = "../../src/runtime/zorb.runtime" }
 "zorb.app.web"         = { path = "../../src/app/zorb.app.web" }

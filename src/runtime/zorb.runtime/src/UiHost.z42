@@ -1,0 +1,155 @@
+namespace Zorb.Runtime;
+
+using Zorb.UI;
+using Zorb.Render;
+
+/// Opaque reactive UI runtime host contract hiding scheduling, reconciliation, and backend switching.
+public interface IUiHost {
+    string ActiveBackendId { get; }
+    RenderMode ActiveRenderMode { get; }
+    IRenderBackend ActiveBackend { get; }
+    UiNode? CurrentTree { get; }
+    bool IsDirty { get; }
+    FocusManager Focus { get; }
+
+    void Mount();
+    void MarkDirty();
+    void Batch(Action mutations);
+    int Flush();
+    void SwitchBackend(RenderConfig newConfig);
+    bool DispatchEvent(string path, UiEvent ev);
+    bool DispatchPointerClick(double x, double y);
+    void Dispose();
+}
+
+/// Default IUiHost facade coordinating ComponentRuntime, Reconciler, IBatchScheduler, and EventDispatcher.
+/// Automatically schedules coalesced frame flushes when external Signals change, and safely rolls back
+/// backend switches if the next backend fails to resolve or initialize.
+public sealed class UiHost : IUiHost {
+    readonly IRendererResolver _resolver;
+    readonly ComponentRuntime _components;
+    readonly Reconciler _reconciler;
+    readonly IBatchScheduler _scheduler;
+    readonly EventDispatcher _dispatcher;
+    RenderConfig _config;
+    IRenderBackend _backend;
+    bool _dirty;
+    bool _disposed;
+
+    public string ActiveBackendId => _backend.Capabilities.Id;
+    public RenderMode ActiveRenderMode => _backend.Capabilities.Mode;
+    public IRenderBackend ActiveBackend => _backend;
+    public UiNode? CurrentTree => _reconciler.CurrentTree;
+    public bool IsDirty => _dirty;
+    public FocusManager Focus => _dispatcher.Focus;
+    public int BuildCount => _components.BuildCount;
+
+    UiHost(
+        IRendererResolver resolver,
+        ComponentRuntime components,
+        Reconciler reconciler,
+        IBatchScheduler scheduler,
+        RenderConfig config,
+        IRenderBackend initialBackend) {
+        _resolver = resolver;
+        _components = components;
+        _reconciler = reconciler;
+        _scheduler = scheduler;
+        _dispatcher = new EventDispatcher();
+        _config = config;
+        _backend = initialBackend;
+        _dirty = true;
+        _disposed = false;
+    }
+
+    public static UiHost Create(
+        IComponent rootComponent,
+        IRendererResolver resolver,
+        RenderConfig config,
+        IUiDiffer? differ = null,
+        IFrameScheduler? frameScheduler = null,
+        IErrorBoundary? errorBoundary = null) {
+        var backend = resolver.Resolve(config);
+        backend.Initialize(config);
+        var components = new ComponentRuntime(rootComponent, errorBoundary);
+        var reconciler = new Reconciler(differ);
+        var scheduler = new FrameBatchScheduler(frameScheduler);
+        return new UiHost(resolver, components, reconciler, scheduler, config, backend);
+    }
+
+    public void Mount() {
+        _components.NotifyMount();
+        _dirty = true;
+        Flush();
+    }
+
+    public void MarkDirty() {
+        if (_disposed) return;
+        _dirty = true;
+        var self = this;
+        _scheduler.ScheduleFlush(() => { self.Flush(); });
+    }
+
+    public void Batch(Action mutations) {
+        _scheduler.Batch(mutations);
+    }
+
+    public int Flush() {
+        if (_disposed || !_dirty) {
+            return 0;
+        }
+        _dirty = false;
+        var self = this;
+        var nextTree = _components.BuildTree(_config, _backend.Capabilities.Id, () => self.MarkDirty());
+        return _reconciler.CommitNext(nextTree, _backend);
+    }
+
+    public void SwitchBackend(RenderConfig newConfig) {
+        var nextBackend = _resolver.Resolve(newConfig);
+        try {
+            nextBackend.Initialize(newConfig);
+        } catch (Exception ex) {
+            try { nextBackend.Dispose(); } catch (Exception) { }
+            throw ex;
+        }
+
+        _scheduler.CancelPending();
+        _reconciler.Unmount(_backend);
+        _backend.Dispose();
+
+        _config = newConfig;
+        _backend = nextBackend;
+        _dirty = true;
+        Flush();
+    }
+
+    public bool DispatchEvent(string path, UiEvent ev) {
+        bool handled = _dispatcher.DispatchPath(_reconciler.CurrentTree, path, ev);
+        if (_dirty && !_scheduler.IsInBatch) {
+            Flush();
+        }
+        return handled;
+    }
+
+    public bool DispatchPointerClick(double x, double y) {
+        if (_backend is IHitTester hitTester) {
+            bool handled = _dispatcher.DispatchPointerClick(_reconciler.CurrentTree, x, y, hitTester);
+            if (_dirty && !_scheduler.IsInBatch) {
+                Flush();
+            }
+            return handled;
+        }
+        return false;
+    }
+
+    public void Dispose() {
+        if (_disposed) {
+            return;
+        }
+        _disposed = true;
+        _scheduler.CancelPending();
+        _components.Unmount();
+        _reconciler.Unmount(_backend);
+        _backend.Dispose();
+    }
+}

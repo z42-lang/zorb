@@ -29,6 +29,12 @@ public sealed class VectorShape {
 
     public static VectorShape Circle(double cx, double cy, double r) =>
         new VectorShape(VectorShapeKind.Circle, null, cx, cy, r);
+
+    public bool ValueEquals(VectorShape other) {
+        if (Kind != other.Kind) return false;
+        if (Data != other.Data) return false;
+        return Cx == other.Cx && Cy == other.Cy && R == other.R;
+    }
 }
 
 /// Pure data description of a scalable vector icon/graphic.
@@ -71,5 +77,16 @@ public sealed class VectorGraphic {
     public VectorGraphic AddCircle(double cx, double cy, double r) {
         Shapes.Add(VectorShape.Circle(cx, cy, r));
         return this;
+    }
+
+    public bool ValueEquals(VectorGraphic other) {
+        if (ViewBox != other.ViewBox || Fill != other.Fill) return false;
+        if (Stroke != other.Stroke || StrokeWidth != other.StrokeWidth) return false;
+        if (StrokeLinecap != other.StrokeLinecap || StrokeLinejoin != other.StrokeLinejoin) return false;
+        if (Shapes.Count != other.Shapes.Count) return false;
+        for (int i = 0; i < Shapes.Count; i++) {
+            if (!Shapes[i].ValueEquals(other.Shapes[i])) return false;
+        }
+        return true;
     }
 }

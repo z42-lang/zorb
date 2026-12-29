@@ -158,3 +158,65 @@ void HostedServiceMiddlewareAndStorageContractsWork() {
     Assert.True(store.Remove("theme"));
     Assert.False(store.Contains("theme"));
 }
+
+class FailingStartFeature : IAppFeature {
+    public string FeatureId => "fail.start";
+    public void OnStart(IApp app) { throw new Exception("startup boom"); }
+    public void OnStop(IApp app) { }
+}
+
+class FailingStopFeature : IAppFeature {
+    public string FeatureId => "fail.stop";
+    public void OnStart(IApp app) { }
+    public void OnStop(IApp app) { throw new Exception("stop boom"); }
+}
+
+[Test]
+void AppLifecycleRollsBackOnStartupFailureAndCompletesTeardownOnStopError() {
+    var first = new StubFeature();
+    IApp badStart = AppBuilder.Create("fail-boot")
+        .UsePlatform(WorkerHost.CreatePlatform())
+        .UseFeature(first)
+        .UseFeature(new FailingStartFeature())
+        .Build();
+
+    // Stop from Created is a safe no-op
+    badStart.Stop();
+    Assert.Equal(AppState.Created, badStart.State);
+
+    bool threw = false;
+    try {
+        badStart.Start();
+    } catch (Exception) {
+        threw = true;
+    }
+    Assert.True(threw);
+    Assert.Equal(AppState.Faulted, badStart.State);
+    Assert.Equal(1, first.StartCount);
+    Assert.Equal(1, first.StopCount); // rolled back in reverse!
+
+    // Best-effort teardown when a feature throws during Stop
+    var good = new StubFeature();
+    IApp badStop = AppBuilder.Create("fail-stop")
+        .UsePlatform(WorkerHost.CreatePlatform())
+        .UseFeature(good)
+        .UseFeature(new FailingStopFeature())
+        .Build();
+    badStop.Start();
+    bool stopThrew = false;
+    try {
+        badStop.Stop();
+    } catch (Exception) {
+        stopThrew = true;
+    }
+    Assert.True(stopThrew);
+    Assert.Equal(AppState.Faulted, badStop.State);
+    Assert.Equal(1, good.StopCount); // still cleaned up!
+
+    // Dispose transitions cleanly and is idempotent
+    IApp ok = AppBuilder.Create("ok-app").UsePlatform(WorkerHost.CreatePlatform()).Build();
+    ok.Start();
+    ok.Dispose();
+    ok.Dispose();
+    Assert.Equal(AppState.Disposed, ok.State);
+}

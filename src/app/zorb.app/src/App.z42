@@ -13,11 +13,16 @@ public sealed class AppConfig {
     }
 }
 
-/// Application lifecycle state shared across Server, Web, Native, and Worker apps.
+/// Application lifecycle state machine shared across Server, Web, Client, and Worker apps.
+/// Valid lifecycle: Created -> Starting -> Running -> Stopping -> Stopped -> Disposed (or Faulted on error).
 public enum AppState {
     Created,
+    Starting,
     Running,
-    Stopped
+    Stopping,
+    Stopped,
+    Faulted,
+    Disposed
 }
 
 /// Optional lifecycle-aware capability attached to an IApp (e.g. UI host, RPC, telemetry).
@@ -28,10 +33,9 @@ public interface IAppFeature {
     void OnStop(IApp app);
 }
 
-/// Platform adapter contract implemented by each target under src/platforms/
-/// (web, desktop, mobile, server).
+/// Platform adapter contract implemented by each application target (web, client, server, worker).
 public interface IPlatformAdapter {
-    /// Target identifier (e.g. "web", "desktop", "mobile", "server").
+    /// Target identifier (e.g. "web", "desktop", "mobile", "server", "worker").
     string PlatformName { get; }
 
     /// Optional hook executed during AppBuilder.Build() before finalizing features.
@@ -44,7 +48,7 @@ public interface IPlatformAdapter {
     void OnStop();
 }
 
-/// Unified, platform-agnostic application kernel shared by Web, Desktop, Mobile, Server, and Worker.
+/// Unified, platform-agnostic application kernel shared by Web, Client, Server, and Worker.
 /// Zero UI, rendering, or HTML assumptions live here; optional capabilities attach via IAppFeature.
 public interface IApp {
     AppConfig Config { get; }
@@ -55,6 +59,7 @@ public interface IApp {
 
     void Start();
     void Stop();
+    void Dispose();
 
     IAppFeature? FindFeature(string featureId);
     List<string> ListFeatureIds();
@@ -87,7 +92,7 @@ public static class WorkerHost {
     public static IPlatformAdapter CreatePlatform() => new WorkerPlatformAdapter();
 }
 
-/// Default platform-agnostic IApp implementation.
+/// Default platform-agnostic IApp implementation with rollback-safe lifecycle state machine.
 public sealed class ZorbApp : IApp {
     readonly IPlatformAdapter _platform;
     readonly List<IAppFeature> _features;
@@ -138,22 +143,69 @@ public sealed class ZorbApp : IApp {
         if (_state == AppState.Running) {
             return;
         }
-        for (int i = 0; i < _features.Count; i++) {
-            _features[i].OnStart(this);
+        if (_state != AppState.Created) {
+            throw new Exception($"Cannot start app '{Config.AppName}' from state '{_state}'.");
         }
-        _platform.OnStart(this);
-        _state = AppState.Running;
+        _state = AppState.Starting;
+        int startedCount = 0;
+        try {
+            for (int i = 0; i < _features.Count; i++) {
+                _features[i].OnStart(this);
+                startedCount = startedCount + 1;
+            }
+            _platform.OnStart(this);
+            _state = AppState.Running;
+        } catch (Exception ex) {
+            RollbackStartedFeatures(startedCount);
+            _state = AppState.Faulted;
+            throw ex;
+        }
     }
 
     public void Stop() {
-        if (_state == AppState.Stopped) {
+        if (_state != AppState.Running && _state != AppState.Starting) {
             return;
         }
-        _platform.OnStop();
+        _state = AppState.Stopping;
+        Exception? firstError = null;
+        try {
+            _platform.OnStop();
+        } catch (Exception ex) {
+            firstError = ex;
+        }
         for (int i = _features.Count - 1; i >= 0; i--) {
-            _features[i].OnStop(this);
+            try {
+                _features[i].OnStop(this);
+            } catch (Exception ex) {
+                if (firstError == null) {
+                    firstError = ex;
+                }
+            }
+        }
+        if (firstError != null) {
+            _state = AppState.Faulted;
+            throw firstError;
         }
         _state = AppState.Stopped;
+    }
+
+    public void Dispose() {
+        if (_state == AppState.Disposed) {
+            return;
+        }
+        if (_state == AppState.Running || _state == AppState.Starting) {
+            Stop();
+        }
+        _state = AppState.Disposed;
+    }
+
+    void RollbackStartedFeatures(int startedCount) {
+        for (int i = startedCount - 1; i >= 0; i--) {
+            try {
+                _features[i].OnStop(this);
+            } catch (Exception) {
+            }
+        }
     }
 }
 

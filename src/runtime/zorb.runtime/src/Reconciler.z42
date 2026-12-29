@@ -1,0 +1,35 @@
+namespace Zorb.Runtime;
+
+using Zorb.UI;
+using Zorb.Render;
+
+/// Coordinates structural UI tree diffing (IUiDiffer) and patch commits to an IRenderBackend.
+public sealed class Reconciler {
+    readonly IUiDiffer _differ;
+    UiNode? _currentTree;
+
+    public UiNode? CurrentTree => _currentTree;
+
+    public Reconciler(IUiDiffer? differ = null) {
+        _differ = differ != null ? differ : new DefaultUiDiffer();
+        _currentTree = null;
+    }
+
+    public int CommitNext(UiNode nextTree, IRenderBackend backend) {
+        var patches = _differ.Diff(_currentTree, nextTree);
+        _currentTree = nextTree;
+        if (patches.Count > 0) {
+            backend.Commit(patches, _currentTree);
+            backend.Present();
+        }
+        return patches.Count;
+    }
+
+    public void Unmount(IRenderBackend backend) {
+        var patches = _differ.Diff(_currentTree, null);
+        if (patches.Count > 0) {
+            backend.Commit(patches, null);
+        }
+        _currentTree = null;
+    }
+}

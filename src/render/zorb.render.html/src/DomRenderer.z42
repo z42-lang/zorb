@@ -9,6 +9,8 @@ public interface IDomBridge {
     void UpdateText(string path, string? text);
     void UpdateStyle(string path, UiStyle style);
     void SetAttribute(string path, string name, string value);
+    void RemoveAttribute(string path, string name);
+    void MoveElement(string parentPath, int fromIndex, int toIndex);
     void RemoveElement(string path);
     void ClearRoot();
 }
@@ -37,6 +39,14 @@ public sealed class InMemoryDomBridge : IDomBridge {
 
     public void SetAttribute(string path, string name, string value) {
         Operations.Add($"attr {path} {name}={value}");
+    }
+
+    public void RemoveAttribute(string path, string name) {
+        Operations.Add($"remove-attr {path} {name}");
+    }
+
+    public void MoveElement(string parentPath, int fromIndex, int toIndex) {
+        Operations.Add($"move {parentPath} {fromIndex}->{toIndex}");
     }
 
     public void RemoveElement(string path) {
@@ -112,17 +122,38 @@ public sealed class DomRenderBackend : IRenderBackend {
             return;
         }
         if (patch.Kind == UiPatchKind.UpdateProps && node != null) {
-            foreach (var kv in node.Props) {
-                _bridge.SetAttribute(patch.Path, kv.Key, kv.Value);
-            }
+            ApplyPropUpdates(patch.Path, node, patch.RemovedProps);
+            return;
+        }
+        if (patch.Kind == UiPatchKind.UpdateVector && node != null) {
+            _bridge.RemoveElement(patch.Path);
+            MountRecursive(patch.Path, node);
             return;
         }
         if (patch.Kind == UiPatchKind.InsertChild && node != null) {
             MountRecursive($"{patch.Path}.{patch.ChildIndex}", node);
             return;
         }
+        if (patch.Kind == UiPatchKind.MoveChild) {
+            _bridge.MoveElement(patch.Path, patch.FromIndex, patch.ChildIndex);
+            return;
+        }
         if (patch.Kind == UiPatchKind.RemoveChild) {
             _bridge.RemoveElement($"{patch.Path}.{patch.ChildIndex}");
+        }
+    }
+
+    void ApplyPropUpdates(string path, UiNode node, List<string>? removed) {
+        if (removed != null) {
+            for (int i = 0; i < removed.Count; i++) {
+                _bridge.RemoveAttribute(path, removed[i]);
+            }
+        }
+        foreach (var kv in node.Props) {
+            if (node.Kind == UiNodeKind.Heading && kv.Key == "level") {
+                continue;
+            }
+            _bridge.SetAttribute(path, kv.Key, kv.Value);
         }
     }
 

@@ -3,50 +3,41 @@ using Zorb.UI;
 using Zorb.Render;
 using Zorb.Render.Graphics;
 
-class GraphicsBannerComponent : IComponent {
-    public UiNode Build(IBuildContext ctx) {
-        return Ui.Column(
-            Ui.Heading($"GPU {ctx.ActiveBackendId} {ctx.ViewportWidth}x{ctx.ViewportHeight}", 1),
-            Ui.Button("Action")
-        ).WithStyle(new UiStyle().WithPadding(EdgeInsets.All(8.0)).WithGap(4.0));
+[Test]
+void UnifiedGraphicsBackendRendersAcrossPlatformApisAndDisposesIdempotently() {
+    var surface = new InMemoryGraphicsSurface(GraphicsApiKind.WebGpu, 640.0, 480.0, 2.0);
+    var ctx = surface.CreateContext();
+    var backend = new GraphicsRenderBackend("webgpu", ctx, 80);
+    backend.Initialize(RenderConfig.ForMode(RenderMode.Graphics).WithViewport(640.0, 480.0, 2.0));
+
+    var tree = Ui.Column(
+        Ui.Heading("GPU Title", 1).WithStyle(new UiStyle().WithSize(200.0, 40.0)),
+        Ui.Button("Action").WithStyle(new UiStyle().WithSize(200.0, 40.0))
+    ).WithStyle(new UiStyle().WithSize(200.0, 100.0));
+
+    IUiDiffer differ = new DefaultUiDiffer();
+    backend.Commit(differ.Diff(null, tree), tree);
+    backend.Present();
+
+    Assert.Equal(GraphicsApiKind.WebGpu, backend.ApiKind);
+    Assert.Equal(1, surface.CreatedContexts.Count);
+    Assert.Equal("begin[WebGpu] 640x480@2", surface.CreatedContexts[0].DrawCalls[0]);
+
+    var hit = backend.HitTest(20.0, 55.0);
+    Assert.True(hit != null);
+    if (hit != null) {
+        Assert.Equal("0.1", hit.Path);
+        Assert.Equal(UiNodeKind.Button, hit.Node.Kind);
     }
+
+    // Idempotent dispose: underlying context disposed exactly once
+    backend.Dispose();
+    backend.Dispose();
+    Assert.Equal(1, surface.CreatedContexts[0].DisposeCount);
 }
 
 [Test]
-void UnifiedGraphicsBackendSupportsDifferentPlatformGraphicsApisIdentically() {
-    var canvasCtx = new InMemoryGraphicsContext(GraphicsApiKind.Canvas2D);
-    var webGpuCtx = new InMemoryGraphicsContext(GraphicsApiKind.WebGpu);
-    var wgpuCtx = new InMemoryGraphicsContext(GraphicsApiKind.Wgpu);
-
-    IRendererRegistry registry = new RendererRegistry();
-    registry.Register(() => new GraphicsRenderBackend("canvas2d", canvasCtx, 60));
-    registry.Register(() => new GraphicsRenderBackend("webgpu", webGpuCtx, 80));
-    registry.Register(() => new GraphicsRenderBackend("wgpu", wgpuCtx, 100));
-
-    var cfg = RenderConfig.ForBackend("canvas2d").WithViewport(640.0, 480.0, 2.0);
-    IUiHost host = UiHost.Create(new GraphicsBannerComponent(), registry, cfg);
-    host.Mount();
-
-    Assert.Equal("canvas2d", host.ActiveBackendId);
-    Assert.Equal(RenderMode.Graphics, host.ActiveRenderMode);
-    Assert.Equal("begin[Canvas2D] 640x480@2", canvasCtx.DrawCalls[0]);
-    Assert.Equal(1, canvasCtx.FrameCount);
-
-    host.SwitchBackend(RenderConfig.ForBackend("webgpu").WithViewport(1280.0, 720.0, 1.0));
-    Assert.True(canvasCtx.Disposed);
-    Assert.Equal("webgpu", host.ActiveBackendId);
-    Assert.Equal("begin[WebGpu] 1280x720@1", webGpuCtx.DrawCalls[0]);
-
-    host.SwitchBackend(RenderConfig.ForMode(RenderMode.Graphics).WithViewport(1920.0, 1080.0, 2.0));
-    Assert.Equal("wgpu", host.ActiveBackendId);
-    Assert.Equal("begin[Wgpu] 1920x1080@2", wgpuCtx.DrawCalls[0]);
-
-    host.Dispose();
-    Assert.True(wgpuCtx.Disposed);
-}
-
-[Test]
-void GraphicsSurfaceResourcesAndLayoutHitTestingWorkTogether() {
+void GraphicsSurfaceResourcesAndFontAtlasWorkWithoutRuntimeLayer() {
     IGraphicsSurface surface = new InMemoryGraphicsSurface(GraphicsApiKind.Vulkan, 400.0, 200.0, 2.0);
     surface.Resize(500.0, 300.0, 2.0);
     Assert.Equal(500.0, surface.Width);
@@ -61,19 +52,4 @@ void GraphicsSurfaceResourcesAndLayoutHitTestingWorkTogether() {
     Assert.True(atlas.Contains("glyph:A"));
     atlas.Release(texId);
     Assert.False(atlas.Contains("glyph:A"));
-
-    var tree = Ui.Column(
-        Ui.Heading("Title", 1).WithStyle(new UiStyle().WithSize(200.0, 40.0)),
-        Ui.Button("Click Me").WithStyle(new UiStyle().WithSize(200.0, 40.0))
-    ).WithStyle(new UiStyle().WithSize(200.0, 100.0));
-
-    ILayoutEngine layout = new FlowLayoutEngine();
-    var rootBox = layout.Compute(tree, 200.0, 100.0);
-    IHitTester hitTester = new LayoutHitTester(rootBox);
-    var hit = hitTester.HitTest(20.0, 55.0);
-    Assert.True(hit != null);
-    if (hit != null) {
-        Assert.Equal("0.1", hit.Path);
-        Assert.Equal(UiNodeKind.Button, hit.Node.Kind);
-    }
 }

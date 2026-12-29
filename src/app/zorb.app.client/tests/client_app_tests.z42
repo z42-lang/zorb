@@ -11,24 +11,25 @@ class ClientHelloView : IComponent {
 }
 
 [Test]
-void DesktopAppCreatesWindowPumpsMessagesAndRendersViaUnifiedGpu() {
+void DesktopAppCreatesWindowPumpsMessagesAndDisposesGraphicsContextExactlyOnce() {
     var loop = new InMemoryEventLoop();
     var seen = new List<WindowMessageKind>();
     loop.OnMessage(msg => seen.Add(msg.Kind));
-    var gfx = new InMemoryGraphicsContext(GraphicsApiKind.Wgpu);
+    var surface = new InMemoryGraphicsSurface(GraphicsApiKind.Wgpu, 1440.0, 900.0, 2.0);
 
     var app = DesktopApp.CreateBuilder("Zorb Studio")
         .UseRoot(new ClientHelloView())
         .UseEventLoop(loop)
         .UseWindowDescriptor(new WindowDescriptor("Zorb Studio", 1440.0, 900.0, 2.0))
-        .UseGraphicsContext(gfx)
+        .UseGraphicsContextFactory(surface)
         .Build();
 
     app.Start();
     Assert.Equal("desktop", app.PlatformName);
     Assert.Equal("desktop-graphics", app.Host.ActiveBackendId);
-    Assert.Equal(1, gfx.FrameCount);
-    Assert.Equal("begin[Wgpu] 1280x720@1", gfx.DrawCalls[0]);
+    Assert.Equal(1, surface.CreatedContexts.Count);
+    Assert.Equal(1, surface.CreatedContexts[0].FrameCount);
+    Assert.Equal("begin[Wgpu] 1280x720@1", surface.CreatedContexts[0].DrawCalls[0]);
 
     var win = app.PrimaryWindow;
     Assert.True(win != null);
@@ -43,27 +44,27 @@ void DesktopAppCreatesWindowPumpsMessagesAndRendersViaUnifiedGpu() {
     Assert.Equal(WindowMessageKind.Resized, seen[1]);
 
     app.Stop();
-    Assert.True(gfx.Disposed);
+    Assert.Equal(1, surface.CreatedContexts[0].DisposeCount);
 }
 
 [Test]
 void MobileAppUsesWindowEventLoopMetalBackendAndClipboardBridge() {
-    var metal = new InMemoryGraphicsContext(GraphicsApiKind.Metal);
+    var metalSurface = new InMemoryGraphicsSurface(GraphicsApiKind.Metal);
     IClientClipboardBridge clipboard = new InMemoryClipboardBridge();
     clipboard.SetText("zorb-mobile");
     Assert.Equal("zorb-mobile", clipboard.GetText());
 
     var app = MobileApp.CreateBuilder("Zorb Pocket")
         .UseRoot(new ClientHelloView())
-        .UseGraphicsContext(metal)
+        .UseGraphicsContextFactory(metalSurface)
         .Build();
 
     app.Start();
     Assert.Equal("mobile", app.PlatformName);
     Assert.Equal("mobile-graphics", app.Host.ActiveBackendId);
     Assert.True(app.PrimaryWindow != null);
-    Assert.Equal("begin[Metal] 1280x720@1", metal.DrawCalls[0]);
+    Assert.Equal("begin[Metal] 1280x720@1", metalSurface.CreatedContexts[0].DrawCalls[0]);
 
     app.Stop();
-    Assert.True(metal.Disposed);
+    Assert.Equal(1, metalSurface.CreatedContexts[0].DisposeCount);
 }

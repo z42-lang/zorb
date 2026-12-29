@@ -72,6 +72,7 @@ public sealed class ServerApp : IApp {
 
     public void Start() => _inner.Start();
     public void Stop() => _inner.Stop();
+    public void Dispose() => _inner.Dispose();
     public IAppFeature? FindFeature(string featureId) => _inner.FindFeature(featureId);
     public List<string> ListFeatureIds() => _inner.ListFeatureIds();
 }

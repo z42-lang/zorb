@@ -40,37 +40,75 @@ public interface IRenderBackend {
     void Dispose();
 }
 
-/// Platform-agnostic contract for rendering a UiNode tree to a textual/markup representation
-/// (e.g. HTML in zorb.web, ANSI/Markdown/diagnostics in tooling).
+/// Lazy descriptor inspected by RendererRegistry during listing & selection.
+/// Guarantees unselected backends are NEVER instantiated (preventing native GPU/window handle leaks).
+public interface IRendererDescriptor {
+    RendererCapabilities Capabilities { get; }
+    bool IsAvailable();
+    IRenderBackend Create();
+}
+
+/// Default lazy descriptor pairing static metadata, optional availability probe, and backend factory.
+public sealed class RendererDescriptor : IRendererDescriptor {
+    readonly Func<IRenderBackend> _factory;
+    readonly Func<bool>? _availabilityProbe;
+
+    public RendererCapabilities Capabilities { get; }
+
+    public RendererDescriptor(
+        RendererCapabilities capabilities,
+        Func<IRenderBackend> factory,
+        Func<bool>? availabilityProbe = null) {
+        Capabilities = capabilities;
+        _factory = factory;
+        _availabilityProbe = availabilityProbe;
+    }
+
+    public bool IsAvailable() {
+        var probe = _availabilityProbe;
+        if (probe == null) return true;
+        return probe();
+    }
+
+    public IRenderBackend Create() => _factory();
+}
+
+/// Platform-agnostic contract for rendering a UiNode tree to a textual/markup representation.
 public interface ITextRenderer {
     string RenderToString(UiNode root);
 }
 
-/// Read-only backend resolution contract used by IUiHost.
+/// Read-only backend resolution contract used by runtime hosts.
 public interface IRendererResolver {
     IRenderBackend Resolve(RenderConfig config);
 }
 
-/// Mutable registry contract for registering and discovering render backends.
+/// Mutable registry contract for registering and discovering render backends without eager creation.
 public interface IRendererRegistry : IRendererResolver {
-    IRendererRegistry Register(Func<IRenderBackend> factory);
+    IRendererRegistry RegisterDescriptor(IRendererDescriptor descriptor);
+    IRendererRegistry Register(RendererCapabilities capabilities, Func<IRenderBackend> factory);
     List<string> ListIds();
 }
 
 /// Default registry enabling runtime dynamic selection of render backends from RenderConfig.
+/// Only instantiates the single winning backend; listing & filtering inspect descriptors only.
 public sealed class RendererRegistry : IRendererRegistry {
-    readonly List<Func<IRenderBackend>> _factories = new List<Func<IRenderBackend>>();
+    readonly List<IRendererDescriptor> _descriptors = new List<IRendererDescriptor>();
 
-    public IRendererRegistry Register(Func<IRenderBackend> factory) {
-        _factories.Add(factory);
+    public IRendererRegistry RegisterDescriptor(IRendererDescriptor descriptor) {
+        _descriptors.Add(descriptor);
+        return this;
+    }
+
+    public IRendererRegistry Register(RendererCapabilities capabilities, Func<IRenderBackend> factory) {
+        _descriptors.Add(new RendererDescriptor(capabilities, factory, null));
         return this;
     }
 
     public List<string> ListIds() {
         var ids = new List<string>();
-        for (int i = 0; i < _factories.Count; i++) {
-            var factory = _factories[i];
-            ids.Add(factory().Capabilities.Id);
+        for (int i = 0; i < _descriptors.Count; i++) {
+            ids.Add(_descriptors[i].Capabilities.Id);
         }
         return ids;
     }
@@ -81,36 +119,34 @@ public sealed class RendererRegistry : IRendererRegistry {
             return ResolveById(preferred);
         }
 
-        IRenderBackend? best = null;
-        for (int i = 0; i < _factories.Count; i++) {
-            var factory = _factories[i];
-            var candidate = factory();
-            if (!candidate.IsAvailable()) {
+        IRendererDescriptor? best = null;
+        for (int i = 0; i < _descriptors.Count; i++) {
+            var desc = _descriptors[i];
+            if (!desc.IsAvailable()) {
                 continue;
             }
-            if (config.Mode != RenderMode.Auto && candidate.Capabilities.Mode != config.Mode) {
+            if (config.Mode != RenderMode.Auto && desc.Capabilities.Mode != config.Mode) {
                 continue;
             }
-            if (best == null || candidate.Capabilities.Priority > best.Capabilities.Priority) {
-                best = candidate;
+            if (best == null || desc.Capabilities.Priority > best.Capabilities.Priority) {
+                best = desc;
             }
         }
 
         if (best == null) {
             throw new Exception($"No available render backend matched mode '{config.Mode}'.");
         }
-        return best;
+        return best.Create();
     }
 
     IRenderBackend ResolveById(string backendId) {
-        for (int i = 0; i < _factories.Count; i++) {
-            var factory = _factories[i];
-            var candidate = factory();
-            if (candidate.Capabilities.Id == backendId) {
-                if (!candidate.IsAvailable()) {
+        for (int i = 0; i < _descriptors.Count; i++) {
+            var desc = _descriptors[i];
+            if (desc.Capabilities.Id == backendId) {
+                if (!desc.IsAvailable()) {
                     throw new Exception($"Requested render backend '{backendId}' is not available in this environment.");
                 }
-                return candidate;
+                return desc.Create();
             }
         }
         throw new Exception($"Unknown render backend '{backendId}'.");

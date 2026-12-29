@@ -58,15 +58,23 @@ public sealed class ScriptTag {
         new ScriptTag(src, null, false, true, false);
 }
 
+internal sealed class StaticBuildContext : IBuildContext {
+    public double ViewportWidth => 1280.0;
+    public double ViewportHeight => 720.0;
+    public string ActiveBackendId => "html";
+
+    public T Watch<T>(Zorb.Core.IReadOnlySignal<T> signal) => signal.Value;
+}
+
 /// HTML document shell contract for SSG websites and SSR initial hydration pages.
 public interface IHtmlDocument {
     string Title { get; }
     string Description { get; }
     string RenderHtml(UiNode bodyRoot, IHtmlRenderer? renderer = null);
-    string RenderHost(IUiHost host, IHtmlRenderer? renderer = null);
+    string RenderComponent(IComponent rootComponent, IHtmlRenderer? renderer = null);
 }
 
-/// Default HTML5 document shell living in Zorb.Render.Html.
+/// Default HTML5 document shell living in Zorb.Render.Html (zero runtime dependency).
 public sealed class HtmlDocument : IHtmlDocument {
     public string Title { get; set; }
     public string Description { get; set; }
@@ -151,14 +159,8 @@ public sealed class HtmlDocument : IHtmlDocument {
         return this;
     }
 
-    public string RenderHost(IUiHost host, IHtmlRenderer? renderer = null) {
-        if (host.CurrentTree == null) {
-            host.Mount();
-        }
-        var tree = host.CurrentTree;
-        if (tree == null) {
-            return "";
-        }
+    public string RenderComponent(IComponent rootComponent, IHtmlRenderer? renderer = null) {
+        var tree = rootComponent.Build(new StaticBuildContext());
         return RenderHtml(tree, renderer);
     }
 

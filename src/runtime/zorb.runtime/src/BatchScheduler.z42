@@ -1,0 +1,85 @@
+namespace Zorb.Runtime;
+
+using Zorb.Render;
+
+/// Coalescing update scheduler turning rapid Signal invalidations into a single frame flush.
+public interface IBatchScheduler {
+    bool HasPendingFlush { get; }
+    bool IsInBatch { get; }
+
+    /// Marks the runtime as needing a flush; deduplicates repeated calls within the same frame/batch.
+    void ScheduleFlush(Action flushAction);
+
+    /// Runs `mutations` as an atomic batch so all Signal updates inside coalesce into one flush.
+    void Batch(Action mutations);
+
+    /// Cancels any pending scheduled frame callback.
+    void CancelPending();
+}
+
+/// Default batch scheduler backed by an optional IFrameScheduler.
+/// When an IFrameScheduler is provided, external Signal changes automatically request a frame;
+/// when omitted (e.g. synchronous SSG/headless), callers drive Flush() explicitly.
+public sealed class FrameBatchScheduler : IBatchScheduler {
+    readonly IFrameScheduler? _frameScheduler;
+    int _batchDepth;
+    int _pendingFrameHandle;
+    Action? _pendingFlush;
+
+    public bool HasPendingFlush => _pendingFlush != null;
+    public bool IsInBatch => _batchDepth > 0;
+
+    public FrameBatchScheduler(IFrameScheduler? frameScheduler = null) {
+        _frameScheduler = frameScheduler;
+        _batchDepth = 0;
+        _pendingFrameHandle = 0;
+        _pendingFlush = null;
+    }
+
+    public void ScheduleFlush(Action flushAction) {
+        _pendingFlush = flushAction;
+        if (_batchDepth > 0) {
+            return;
+        }
+        RequestFrameIfNeeded();
+    }
+
+    public void Batch(Action mutations) {
+        _batchDepth = _batchDepth + 1;
+        try {
+            mutations();
+        } finally {
+            _batchDepth = _batchDepth - 1;
+        }
+        if (_batchDepth == 0 && _pendingFlush != null) {
+            RequestFrameIfNeeded();
+        }
+    }
+
+    public void CancelPending() {
+        var fs = _frameScheduler;
+        if (fs != null && _pendingFrameHandle > 0) {
+            fs.CancelFrame(_pendingFrameHandle);
+        }
+        _pendingFrameHandle = 0;
+        _pendingFlush = null;
+    }
+
+    void RequestFrameIfNeeded() {
+        var fs = _frameScheduler;
+        if (fs == null || _pendingFrameHandle > 0) {
+            return;
+        }
+        var self = this;
+        _pendingFrameHandle = fs.RequestFrame(ts => self.RunScheduledFlush());
+    }
+
+    void RunScheduledFlush() {
+        _pendingFrameHandle = 0;
+        var flush = _pendingFlush;
+        _pendingFlush = null;
+        if (flush != null) {
+            flush();
+        }
+    }
+}

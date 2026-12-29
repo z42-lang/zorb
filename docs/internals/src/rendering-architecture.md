@@ -12,10 +12,10 @@
                                 │ Build() → UiNode（平台无关数据树）
                                 ▼
 ┌───────────────────────────────────────────────────────────────────┐
-│  UiHost + UiDiffer（zorb.render + zorb.ui）                       │
-│  协调组件重建、事件派发、计算最小变更集 List<UiPatch>                │
+│  UiHost + BatchScheduler + Reconciler（zorb.runtime + zorb.ui）   │
+│  自动合帧调度、组件生命周期/异常边界、事件派发、计算 List<UiPatch>   │
 └───────────────────────────────┬───────────────────────────────────┘
-                                │ RendererRegistry.Resolve(RenderConfig)
+                                │ RendererRegistry.Resolve(RenderConfig)（延迟实例化）
           ┌─────────────────────┼─────────────────────┐
           ▼                     ▼                     ▼
 ┌───────────────────┐ ┌───────────────────┐ ┌───────────────────┐
@@ -34,15 +34,16 @@
 
 | 层 / 包 | 公开接口（契约） | 默认实现（可替换） | 禁止事项 |
 |---|---|---|---|
-| `src/core/zorb.core` (`Zorb.Core`) | `ISubscription`、`IReadOnlySignal<T>`、`ISignal<T>` | `CallbackSubscription`、`SubscriptionBag`、`Signal<T>`、`Computed<T>` | 零 UI、零 `RenderConfig`、零 `AppConfig`、零平台宿主依赖 |
-| `src/ui/zorb.ui` (`Zorb.UI`) | `IBuildContext`、`IComponent`、`IUiDiffer` | `UiNode`、`UiStyle`、`VectorGraphic`、`UiEvent`、`UiPatch`、`DefaultUiDiffer` | 仅依赖 `zorb.core`；零渲染配置、零 HTML、零后端依赖 |
-| `src/render/zorb.render` (`Zorb.Render`) | `IRenderBackend`、`ITextRenderer`、`IRendererRegistry`、`IUiHost` | `RenderConfig`、`RendererRegistry`、`UiHost`、`HeadlessRenderBackend` | 零 `zorb.app` 依赖；纯抽象，不感知 HTML 或具体图形管线 |
-| `src/render/zorb.render.html` (`Zorb.Render.Html`) | `IHtmlRenderer`、`IDomBridge`、`IHtmlDocument`、`IStaticSiteExporter` | `HtmlRenderBackend`、`DomRenderBackend`、`InMemoryDomBridge`、`HtmlDocument`、`MetaTag`、`StaticSiteExporter` | 零 `zorb.app` 依赖；HTML SSR 与 DOM 共用同一套语义标签映射 |
-| `src/render/zorb.render.graphics` (`Zorb.Render.Graphics`) | `IGraphicsContext`、`ILayoutEngine`、`ISceneBuilder` | `GraphicsApiKind`、`DrawCommand`、`FlowLayoutEngine`、`DefaultSceneBuilder`、`GraphicsRenderBackend`、`InMemoryGraphicsContext` | 零 `zorb.app` / HTML 依赖；Web（Canvas2D/WebGPU）、Desktop（Skia/WGPU）、Mobile（Metal/Vulkan）共用同一管线 |
-| `src/app/zorb.app` (`Zorb.App`) | `IApp`、`IAppBuilder`、`IAppFeature`、`IPlatformAdapter`、`IConfiguration`、`IServiceRegistry`、`IRouter<T>` | `AppConfig`、`ZorbApp`、`AppBuilder`、`DefaultRouter<T>`、`WorkerHost` | 仅依赖 `zorb.core`；零 UI、零渲染、零 HTML |
-| `src/app/zorb.app.server` (`Zorb.App.Server`) | `IHttpServerBridge`、`ServerRequest`、`ServerResponse` | `ServerApp`、`ServerAppBuilder`、`InMemoryHttpServerBridge` | 仅依赖 `zorb.core` / `zorb.rpc` / `zorb.app`；纯后端零 UI / 零 HTML |
-| `src/app/zorb.app.web` (`Zorb.App.Web`) | `WebApp`、`WebAppBuilder`、`SiteApp` | 组装 `zorb.app` + `zorb.render.html`（DOM/SSR）+ `zorb.render.graphics`（Canvas2D/WebGPU） | 不把 Web 类型泄漏到下层包 |
-| `src/app/zorb.app.client` (`Zorb.App.Client`) | `IClientWindowBridge`、`IClientLifecycleBridge` | `ClientApp`、`DesktopApp`、`MobileApp`（组装 `zorb.app` + `zorb.render.graphics`） | 覆盖 Desktop 与 Mobile，零 HTML 依赖 |
+| `src/core/zorb.core` (`Zorb.Core`) | `ISubscription`、`IReadOnlySignal<T>`、`ISignal<T>`、`IClock`、`IScheduler`、`ILogger`、`IEventBus` | `CallbackSubscription`、`SubscriptionBag`、`Signal<T>`、`Computed<T>` | 零 UI、零 `RenderConfig`、零 `AppConfig`、零平台宿主依赖 |
+| `src/ui/zorb.ui` (`Zorb.UI`) | `IBuildContext`、`IComponent`、`IStatefulComponent`、`IUiDiffer`、`ITheme`、`IValidator<T>` | `UiNode`、`UiStyle`、`VectorGraphic`、`UiEvent`、`UiPatch`（含 `RemovedProps`/`MoveChild`/`UpdateVector`）、`DefaultUiDiffer` | 仅依赖 `zorb.core`；零渲染配置、零 HTML、零后端依赖 |
+| `src/render/zorb.render` (`Zorb.Render`) | `IRenderBackend`、`IRendererDescriptor`、`ITextRenderer`、`IRendererRegistry`、`IFrameScheduler`、`IHitTester`、`ITextMeasurer` | `RenderConfig`、`RendererDescriptor`、`RendererRegistry`（延迟实例化）、`HeadlessRenderBackend` | 零 `zorb.runtime` / `zorb.app` / `zorb.window` 依赖；纯抽象 |
+| `src/render/zorb.render.html` (`Zorb.Render.Html`) | `IHtmlRenderer`、`IDomBridge`（含 `RemoveAttribute`/`MoveElement`）、`IHtmlDocument`、`IStaticSiteExporter`、`IHydrationBridge` | `HtmlRenderBackend`、`DomRenderBackend`、`InMemoryDomBridge`、`HtmlDocument`、`MetaTag`、`StaticSiteExporter` | 零 `zorb.runtime` / `zorb.app` 依赖；纯 SSG 无需启动 Runtime |
+| `src/render/zorb.render.graphics` (`Zorb.Render.Graphics`) | `IGraphicsContext`、`IGraphicsContextFactory`、`IGraphicsSurface`、`ILayoutEngine`、`ISceneBuilder` | `context/`、`layout/`、`scene/`、`resources/` 与 `GraphicsRenderBackend`（同时实现 `IHitTester`） | 零 `zorb.runtime` / `zorb.app` / HTML 依赖；全平台共用同一管线 |
+| `src/runtime/zorb.runtime` (`Zorb.Runtime`) | `IUiHost`、`IBatchScheduler`、`IComponentRuntime`、`IErrorBoundary`、`IReconciler`、`IEventDispatcher`、`IFocusManager` | `UiHost`、`FrameBatchScheduler`、`ComponentRuntime`、`Reconciler`、`EventDispatcher`、`FocusManager` | 仅依赖 `zorb.core`、`zorb.ui`、`zorb.render`；零 `zorb.app` / `zorb.window` 依赖 |
+| `src/app/zorb.app` (`Zorb.App`) | `IApp`、`IAppBuilder`、`IAppFeature`、`IPlatformAdapter`、`IConfiguration`、`IServiceRegistry`、`IRouter<T>`、`IHostedService` | `AppState`（严格状态机）、`AppConfig`、`ZorbApp`、`AppBuilder`、`DefaultRouter<T>`、`WorkerHost` | 仅依赖 `zorb.core`；零 UI、零渲染、零 HTML |
+| `src/app/zorb.app.server` (`Zorb.App.Server`) | `IHttpServerBridge`、`IHttpRouter`、`HttpContext` | `ServerApp`、`ServerAppBuilder`、`InMemoryHttpServerBridge`、`RpcEndpoint` | 仅依赖 `zorb.core` / `zorb.rpc` / `zorb.app`；纯后端零 UI / 零 HTML |
+| `src/app/zorb.app.web` (`Zorb.App.Web`) | `WebApp`、`WebAppBuilder`、`SiteApp` | 组装 `zorb.app` + `zorb.window` + `zorb.runtime` + `zorb.render.html` + `zorb.render.graphics` | 不把 Web 类型泄漏到下层包；不预留未使用的 `zorb.rpc` |
+| `src/app/zorb.app.client` (`Zorb.App.Client`) | `IClientWindowBridge`、`IClientLifecycleBridge` | `ClientApp`、`DesktopApp`、`MobileApp`（组装 `zorb.app` + `zorb.window` + `zorb.runtime` + `zorb.render.graphics`） | 覆盖 Desktop 与 Mobile，零 HTML 依赖；不预留未使用的 `zorb.rpc` |
 | `src/platforms/` | 原生宿主桥接占位（`web/`、`desktop/`、`mobile/`、`server/`） | 后续填充 JS/WASM、Rust/C ABI、Swift/Kotlin、`z42.net` 真实桥接 | 与托管包物理隔离 |
 
 ## 3. 动态配置与热切换机制

@@ -21,6 +21,7 @@ public sealed class DesktopTemplate : ITemplateProvider {
             + $"\"zorb.app\"        = {{ path = \"{r}/src/app/zorb.app\" }}\n"
             + $"\"zorb.ui\"         = {{ path = \"{r}/src/ui/zorb.ui\" }}\n"
             + $"\"zorb.render\"     = {{ path = \"{r}/src/render/zorb.render\" }}\n"
+            + $"\"zorb.runtime\"    = {{ path = \"{r}/src/runtime/zorb.runtime\" }}\n"
             + $"\"zorb.app.client\" = {{ path = \"{r}/src/app/zorb.app.client\" }}\n"));
 
         files.Add(new ScaffoldFile("zorb.toml",
@@ -57,6 +58,7 @@ public sealed class MobileTemplate : ITemplateProvider {
             + $"\"zorb.app\"        = {{ path = \"{r}/src/app/zorb.app\" }}\n"
             + $"\"zorb.ui\"         = {{ path = \"{r}/src/ui/zorb.ui\" }}\n"
             + $"\"zorb.render\"     = {{ path = \"{r}/src/render/zorb.render\" }}\n"
+            + $"\"zorb.runtime\"    = {{ path = \"{r}/src/runtime/zorb.runtime\" }}\n"
             + $"\"zorb.app.client\" = {{ path = \"{r}/src/app/zorb.app.client\" }}\n\n"
             + $"[platform.ios]\nbundle_id = \"com.example.{pkg}\"\n\n[platform.android]\napp_id = \"com.example.{pkg}\"\n"));
 
@@ -94,6 +96,7 @@ public sealed class MultiAppTemplate : ITemplateProvider {
             + $"\"zorb.app\"        = {{ path = \"{r}/src/app/zorb.app\" }}\n"
             + $"\"zorb.ui\"         = {{ path = \"{r}/src/ui/zorb.ui\" }}\n"
             + $"\"zorb.render\"     = {{ path = \"{r}/src/render/zorb.render\" }}\n"
+            + $"\"zorb.runtime\"    = {{ path = \"{r}/src/runtime/zorb.runtime\" }}\n"
             + $"\"zorb.app.web\"    = {{ path = \"{r}/src/app/zorb.app.web\" }}\n"
             + $"\"zorb.app.client\" = {{ path = \"{r}/src/app/zorb.app.client\" }}\n"));
 
@@ -172,6 +175,7 @@ public sealed class FullstackTemplate : ITemplateProvider {
             + $"\"zorb.app\"     = {{ path = \"{rUp}/src/app/zorb.app\" }}\n"
             + $"\"zorb.ui\"      = {{ path = \"{rUp}/src/ui/zorb.ui\" }}\n"
             + $"\"zorb.render\"  = {{ path = \"{rUp}/src/render/zorb.render\" }}\n"
+            + $"\"zorb.runtime\" = {{ path = \"{rUp}/src/runtime/zorb.runtime\" }}\n"
             + $"\"zorb.app.web\" = {{ path = \"{rUp}/src/app/zorb.app.web\" }}\n"));
 
         files.Add(new ScaffoldFile("client/src/Main.z42",

@@ -2,18 +2,18 @@
 name        = "zorb.app.web"
 version     = "0.1.0"
 kind        = "lib"
-description = "Web & Static Site application assembly (WebApp, SiteApp) uniting zorb.app with zorb.render.html (DOM/SSR) and zorb.render.graphics (Canvas2D/WebGPU)."
+description = "Web & Static Site application assembly (WebApp, SiteApp) uniting zorb.app, zorb.window, zorb.runtime, zorb.render.html, and zorb.render.graphics."
 license     = "MIT"
 
 [dependencies]
 "zorb.core"            = { path = "../../core/zorb.core" }
-"zorb.rpc"             = { path = "../../core/zorb.rpc" }
 "zorb.app"             = { path = "../zorb.app" }
 "zorb.ui"              = { path = "../../ui/zorb.ui" }
 "zorb.window"          = { path = "../../window/zorb.window" }
 "zorb.render"          = { path = "../../render/zorb.render" }
 "zorb.render.html"     = { path = "../../render/zorb.render.html" }
 "zorb.render.graphics" = { path = "../../render/zorb.render.graphics" }
+"zorb.runtime"         = { path = "../../runtime/zorb.runtime" }
 
 [lints]
 "style.fnLinesHard" = "error"

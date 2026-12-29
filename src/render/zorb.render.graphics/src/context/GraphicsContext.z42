@@ -1,0 +1,153 @@
+namespace Zorb.Render.Graphics;
+
+using Std.Collections;
+
+/// Underlying GPU / 2D graphics API backing an IGraphicsContext implementation.
+public enum GraphicsApiKind {
+    Canvas2D,
+    WebGpu,
+    Skia,
+    Wgpu,
+    Metal,
+    Vulkan,
+    Custom
+}
+
+/// Unified graphics / GPU surface context contract implemented per platform API under src/platforms/
+/// (Web: Canvas2D/WebGPU; Desktop: Skia/WGPU; Mobile: Metal/Vulkan/Skia).
+public interface IGraphicsContext {
+    GraphicsApiKind ApiKind { get; }
+    void BeginFrame(double width, double height, double devicePixelRatio);
+    void Execute(DrawCommand command);
+    void EndFrame();
+    void Dispose();
+}
+
+/// Factory creating an independent IGraphicsContext per backend activation.
+/// Prevents reusing an already-disposed context during Graphics -> DOM -> Graphics switches.
+public interface IGraphicsContextFactory {
+    GraphicsApiKind ApiKind { get; }
+    IGraphicsContext CreateContext();
+}
+
+/// Delegate-backed IGraphicsContextFactory helper.
+public sealed class FuncGraphicsContextFactory : IGraphicsContextFactory {
+    readonly Func<IGraphicsContext> _factory;
+    public GraphicsApiKind ApiKind { get; }
+
+    public FuncGraphicsContextFactory(GraphicsApiKind apiKind, Func<IGraphicsContext> factory) {
+        ApiKind = apiKind;
+        _factory = factory;
+    }
+
+    public IGraphicsContext CreateContext() => _factory();
+}
+
+/// Platform graphics / GPU swapchain surface contract.
+public interface IGraphicsSurface : IGraphicsContextFactory {
+    double Width { get; }
+    double Height { get; }
+    double DevicePixelRatio { get; }
+
+    void Resize(double width, double height, double devicePixelRatio);
+    void Dispose();
+}
+
+/// Deterministic in-memory graphics context recording draw calls for any GraphicsApiKind.
+public sealed class InMemoryGraphicsContext : IGraphicsContext {
+    public GraphicsApiKind ApiKind { get; }
+    public List<string> DrawCalls { get; }
+    public int FrameCount { get; private set; }
+    public int DisposeCount { get; private set; }
+    public bool Disposed => DisposeCount > 0;
+
+    public InMemoryGraphicsContext(GraphicsApiKind apiKind = GraphicsApiKind.Canvas2D) {
+        ApiKind = apiKind;
+        DrawCalls = new List<string>();
+        FrameCount = 0;
+        DisposeCount = 0;
+    }
+
+    public void BeginFrame(double width, double height, double devicePixelRatio) {
+        if (Disposed) {
+            throw new Exception("Cannot render into a disposed IGraphicsContext.");
+        }
+        FrameCount = FrameCount + 1;
+        DrawCalls.Add($"begin[{ApiKind}] {width}x{height}@{devicePixelRatio}");
+    }
+
+    public void Execute(DrawCommand command) {
+        if (command.Kind == DrawCommandKind.Clear) {
+            DrawCalls.Add($"clear {command.Color.ToCss()}");
+            return;
+        }
+        if (command.Kind == DrawCommandKind.FillRect) {
+            DrawCalls.Add($"fillRect ({command.Bounds.X},{command.Bounds.Y},{command.Bounds.Width},{command.Bounds.Height}) {command.Color.ToCss()}");
+            return;
+        }
+        if (command.Kind == DrawCommandKind.StrokeRect) {
+            DrawCalls.Add($"strokeRect ({command.Bounds.X},{command.Bounds.Y},{command.Bounds.Width},{command.Bounds.Height}) w={command.StrokeWidth}");
+            return;
+        }
+        if (command.Kind == DrawCommandKind.DrawText) {
+            string text = command.Text != null ? command.Text : "";
+            DrawCalls.Add($"drawText \"{text}\" @({command.X},{command.Y}) {command.FontSize}px");
+            return;
+        }
+        if (command.Kind == DrawCommandKind.PushClip) {
+            DrawCalls.Add($"pushClip ({command.Bounds.X},{command.Bounds.Y},{command.Bounds.Width},{command.Bounds.Height})");
+            return;
+        }
+        if (command.Kind == DrawCommandKind.PopClip) {
+            DrawCalls.Add("popClip");
+        }
+    }
+
+    public void EndFrame() {
+        DrawCalls.Add("end");
+    }
+
+    public void Dispose() {
+        DisposeCount = DisposeCount + 1;
+        DrawCalls.Add("dispose");
+    }
+}
+
+/// Deterministic in-memory IGraphicsSurface tracking every created IGraphicsContext instance.
+public sealed class InMemoryGraphicsSurface : IGraphicsSurface {
+    public GraphicsApiKind ApiKind { get; }
+    public double Width { get; private set; }
+    public double Height { get; private set; }
+    public double DevicePixelRatio { get; private set; }
+    public bool Disposed { get; private set; }
+    public List<InMemoryGraphicsContext> CreatedContexts { get; }
+
+    public InMemoryGraphicsSurface(
+        GraphicsApiKind apiKind = GraphicsApiKind.Wgpu,
+        double width = 1280.0,
+        double height = 720.0,
+        double devicePixelRatio = 1.0) {
+        ApiKind = apiKind;
+        Width = width;
+        Height = height;
+        DevicePixelRatio = devicePixelRatio;
+        Disposed = false;
+        CreatedContexts = new List<InMemoryGraphicsContext>();
+    }
+
+    public void Resize(double width, double height, double devicePixelRatio) {
+        Width = width;
+        Height = height;
+        DevicePixelRatio = devicePixelRatio;
+    }
+
+    public IGraphicsContext CreateContext() {
+        var ctx = new InMemoryGraphicsContext(ApiKind);
+        CreatedContexts.Add(ctx);
+        return ctx;
+    }
+
+    public void Dispose() {
+        Disposed = true;
+    }
+}
