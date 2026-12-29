@@ -25,6 +25,7 @@ members = [
     "src/render/*",
     "src/runtime/*",
     "src/app/*",
+    "src/testing/*",
     "src/cli/*",
 ]
 default_members = [
@@ -40,6 +41,7 @@ default_members = [
     "zorb.app.server",
     "zorb.app.web",
     "zorb.app.client",
+    "zorb.testing",
     "zorb.templates",
     "zorb.cli",
 ]
@@ -61,5 +63,6 @@ cache_dir  = "${output_dir}/cache"
 "zorb.app.server"      = ["zorb.core", "zorb.rpc", "zorb.app"]
 "zorb.app.web"         = ["zorb.core", "zorb.app", "zorb.ui", "zorb.window", "zorb.render", "zorb.render.html", "zorb.render.graphics", "zorb.runtime"]
 "zorb.app.client"      = ["zorb.core", "zorb.app", "zorb.ui", "zorb.window", "zorb.render", "zorb.render.graphics", "zorb.runtime"]
+"zorb.testing"         = ["zorb.core", "zorb.rpc", "zorb.ui", "zorb.render", "zorb.render.html", "zorb.render.graphics", "zorb.runtime", "zorb.app", "zorb.app.server"]
 "zorb.templates"       = ["zorb.core"]
 "zorb.cli"             = ["zorb.core", "zorb.templates"]

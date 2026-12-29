@@ -1,0 +1,106 @@
+namespace ZorbXtask;
+
+using Std.IO;
+
+public static class BuildAndTest {
+    public static int RunBuild(string root, string z42Bin) {
+        Console.WriteLine("[xtask build] Running `z42 build --workspace` (zero-warning gate)...");
+        var res = new Process(z42Bin).Arg("build").Arg("--workspace").WorkingDirectory(root).Run();
+        string combined = res.Stdout + "\n" + res.Stderr;
+        if (res.Stdout.Length > 0) Console.WriteLine(res.Stdout.Trim());
+        if (res.ExitCode != 0) {
+            if (res.Stderr.Length > 0) Console.WriteLine(res.Stderr.Trim());
+            Console.WriteLine($"[xtask build] FAILED (exit {res.ExitCode})");
+            return res.ExitCode;
+        }
+        if (HasCompilerWarning(combined)) {
+            Console.WriteLine("[xtask build] FAILED: compiler warnings detected in workspace build output.");
+            return 1;
+        }
+        Console.WriteLine("[xtask build] PASSED (0 errors, 0 warnings).");
+        return 0;
+    }
+
+    public static int RunTests(string root, string z42Bin) {
+        Console.WriteLine("[xtask test] Running all package unit tests + architecture suite + examples...");
+        string[] testDirs = new string[] {
+            "src/core/zorb.core",
+            "src/rpc/zorb.rpc",
+            "src/ui/zorb.ui",
+            "src/window/zorb.window",
+            "src/render/zorb.render",
+            "src/render/zorb.render.html",
+            "src/render/zorb.render.graphics",
+            "src/runtime/zorb.runtime",
+            "src/app/zorb.app",
+            "src/app/zorb.app.server",
+            "src/app/zorb.app.web",
+            "src/app/zorb.app.client",
+            "src/testing/zorb.testing",
+            "src/cli/zorb.templates",
+            "src/tests/architecture"
+        };
+        for (int i = 0; i < testDirs.Length; i++) {
+            int rc = RunSingleTestDir(root, z42Bin, testDirs[i]);
+            if (rc != 0) return rc;
+        }
+        return RunExamples(root, z42Bin);
+    }
+
+    static int RunSingleTestDir(string root, string z42Bin, string relDir) {
+        string dir = Path.Join(root, relDir);
+        var res = new Process(z42Bin).Arg("test").WorkingDirectory(dir).Run();
+        string combined = res.Stdout + "\n" + res.Stderr;
+        if (res.ExitCode != 0 || HasCompilerWarning(combined)) {
+            Console.WriteLine($"[FAIL] {relDir}");
+            if (res.Stdout.Length > 0) Console.WriteLine(res.Stdout.Trim());
+            if (res.Stderr.Length > 0) Console.WriteLine(res.Stderr.Trim());
+            return 1;
+        }
+        string summary = ExtractResultLine(combined);
+        Console.WriteLine($"  [PASS] {relDir}: {summary}");
+        return 0;
+    }
+
+    static int RunExamples(string root, string z42Bin) {
+        string[] examples = new string[] {
+            "examples/hello-zorb",
+            "examples/z42-site",
+            "examples/fullstack-todo/server",
+            "examples/fullstack-todo/client"
+        };
+        for (int i = 0; i < examples.Length; i++) {
+            string rel = examples[i];
+            var res = new Process(z42Bin).Arg("run").WorkingDirectory(Path.Join(root, rel)).Run();
+            if (res.ExitCode != 0) {
+                Console.WriteLine($"[FAIL] example {rel}:\n{res.Stdout}\n{res.Stderr}");
+                return 1;
+            }
+            Console.WriteLine($"  [PASS] example {rel}");
+        }
+        string distSite = Path.Join(root, "examples/z42-site/dist");
+        if (Directory.Exists(distSite)) Directory.Delete(distSite, true);
+        Console.WriteLine("[xtask test] ALL UNIT, ARCHITECTURE, AND EXAMPLE SUITES PASSED.");
+        return 0;
+    }
+
+    static bool HasCompilerWarning(string text) {
+        var lines = text.Split("\n");
+        for (int i = 0; i < lines.Length; i++) {
+            string ln = lines[i].Trim();
+            if (ln.Contains(": warning ") || ln.Contains("warning[") || ln.Contains(": W0")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static string ExtractResultLine(string text) {
+        var lines = text.Split("\n");
+        for (int i = lines.Length - 1; i >= 0; i--) {
+            string ln = lines[i].Trim();
+            if (ln.Contains("Result:")) return ln;
+        }
+        return "OK";
+    }
+}

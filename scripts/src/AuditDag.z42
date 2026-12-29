@@ -1,0 +1,274 @@
+namespace ZorbXtask;
+
+using Std.Collections;
+using Std.IO;
+
+public static class AuditDag {
+    public static int Run(string root) {
+        Console.WriteLine("[xtask audit-dag] Auditing workspace DAG, manifests, cycles, and transitive boundaries...");
+        string wsPath = Path.Join(root, "z42.workspace.toml");
+        if (!File.Exists(wsPath)) {
+            Console.WriteLine("[FAIL] Missing z42.workspace.toml");
+            return 1;
+        }
+        string wsText = File.ReadAllText(wsPath);
+        var members = ParseMemberGlobs(wsText);
+        if (!CheckPlatformIsolation(members)) return 1;
+
+        var graph = ParseBuildGraph(wsText);
+        var manifests = new Dictionary<string, List<string>>();
+        if (!ScanMembers(root, members, manifests)) return 1;
+        if (!VerifyGraphMatchesManifests(graph, manifests)) return 1;
+        if (!VerifyAcyclic(graph)) return 1;
+        if (!VerifyTransitiveBoundaries(graph)) return 1;
+
+        Console.WriteLine($"[xtask audit-dag] PASSED ({graph.Count} packages, 0 cycles, 0 transitive leaks).");
+        return 0;
+    }
+
+    static bool CheckPlatformIsolation(List<string> members) {
+        for (int i = 0; i < members.Count; i++) {
+            if (members[i].Contains("platforms")) {
+                Console.WriteLine($"[FAIL] src/platforms/ must stay isolated from workspace members: {members[i]}");
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static bool ScanMembers(string root, List<string> memberGlobs, Dictionary<string, List<string>> manifests) {
+        for (int i = 0; i < memberGlobs.Count; i++) {
+            string pat = memberGlobs[i];
+            string baseRel = pat.EndsWith("/*") ? pat.Substring(0, pat.Length - 2) : pat;
+            string baseDir = Path.Join(root, baseRel);
+            if (!Directory.Exists(baseDir)) {
+                Console.WriteLine($"[FAIL] Workspace member root does not exist: {baseRel}");
+                return false;
+            }
+            foreach (var entry in Directory.Enumerate(baseDir)) {
+                string pkgDir = Path.Join(baseDir, entry);
+                if (!Directory.Exists(pkgDir)) continue;
+                string? manifestPath = FindPackageManifest(pkgDir);
+                if (manifestPath == null) continue;
+                if (!ParsePackageManifest(pkgDir, manifestPath, manifests)) return false;
+            }
+        }
+        return true;
+    }
+
+    static string? FindPackageManifest(string pkgDir) {
+        foreach (var f in Directory.Enumerate(pkgDir)) {
+            if (f.EndsWith(".z42.toml")) return Path.Join(pkgDir, f);
+        }
+        return null;
+    }
+
+    static bool ParsePackageManifest(string pkgDir, string manifestPath, Dictionary<string, List<string>> manifests) {
+        string text = File.ReadAllText(manifestPath);
+        string pkgName = "";
+        var deps = new List<string>();
+        string section = "";
+        var lines = text.Split("\n");
+        for (int i = 0; i < lines.Length; i++) {
+            string ln = StripComment(lines[i]).Trim();
+            if (ln.Length == 0) continue;
+            if (ln.StartsWith("[") && ln.EndsWith("]")) { section = ln; continue; }
+            if (section == "[project]" && ln.StartsWith("name")) {
+                pkgName = ExtractQuotedAfterEq(ln);
+            } else if (section == "[dependencies]" && ln.Contains("=")) {
+                string depName = ExtractKeyName(ln);
+                deps.Add(depName);
+                string depPath = ExtractInlineField(ln, "path");
+                if (depPath.Length > 0 && !Directory.Exists(Path.Join(pkgDir, depPath))) {
+                    Console.WriteLine($"[FAIL] Missing dep path for {pkgName} -> {depName}: {depPath}");
+                    return false;
+                }
+            }
+        }
+        if (pkgName.Length == 0) {
+            Console.WriteLine($"[FAIL] Could not parse [project].name in {manifestPath}");
+            return false;
+        }
+        manifests[pkgName] = deps;
+        return true;
+    }
+
+    static bool VerifyGraphMatchesManifests(
+        Dictionary<string, List<string>> graph,
+        Dictionary<string, List<string>> manifests) {
+        if (graph.Count != manifests.Count) {
+            Console.WriteLine($"[FAIL] Graph count ({graph.Count}) != manifest count ({manifests.Count}).");
+            return false;
+        }
+        foreach (var kv in graph) {
+            if (!manifests.ContainsKey(kv.Key)) {
+                Console.WriteLine($"[FAIL] Graph package missing from disk: {kv.Key}");
+                return false;
+            }
+            if (!SameStringSet(kv.Value, manifests[kv.Key])) {
+                Console.WriteLine($"[FAIL] Dependencies mismatch between workspace graph and manifest for {kv.Key}");
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static bool VerifyAcyclic(Dictionary<string, List<string>> graph) {
+        var state = new Dictionary<string, int>();
+        foreach (var kv in graph) {
+            if (!DfsCheck(kv.Key, graph, state)) return false;
+        }
+        return true;
+    }
+
+    static bool DfsCheck(string node, Dictionary<string, List<string>> graph, Dictionary<string, int> state) {
+        if (state.ContainsKey(node)) {
+            if (state[node] == 1) {
+                Console.WriteLine($"[FAIL] Dependency cycle detected at {node}");
+                return false;
+            }
+            return true;
+        }
+        state[node] = 1;
+        if (graph.ContainsKey(node)) {
+            var deps = graph[node];
+            for (int i = 0; i < deps.Count; i++) {
+                if (!DfsCheck(deps[i], graph, state)) return false;
+            }
+        }
+        state[node] = 2;
+        return true;
+    }
+
+    static bool VerifyTransitiveBoundaries(Dictionary<string, List<string>> graph) {
+        bool ok = true;
+        ok = ok && CheckForbidden(graph, "zorb.core", new string[] { "zorb.rpc", "zorb.ui", "zorb.window", "zorb.render", "zorb.runtime", "zorb.app", "zorb.testing" });
+        ok = ok && CheckForbidden(graph, "zorb.rpc", new string[] { "zorb.ui", "zorb.window", "zorb.render", "zorb.runtime", "zorb.app", "zorb.testing" });
+        ok = ok && CheckForbidden(graph, "zorb.ui", new string[] { "zorb.window", "zorb.render", "zorb.runtime", "zorb.app", "zorb.rpc", "zorb.testing" });
+        ok = ok && CheckForbidden(graph, "zorb.window", new string[] { "zorb.ui", "zorb.render", "zorb.runtime", "zorb.app", "zorb.rpc", "zorb.testing" });
+        ok = ok && CheckForbidden(graph, "zorb.render", new string[] { "zorb.runtime", "zorb.window", "zorb.app", "zorb.rpc", "zorb.testing" });
+        ok = ok && CheckForbidden(graph, "zorb.render.html", new string[] { "zorb.runtime", "zorb.window", "zorb.app", "zorb.render.graphics", "zorb.testing" });
+        ok = ok && CheckForbidden(graph, "zorb.render.graphics", new string[] { "zorb.runtime", "zorb.window", "zorb.app", "zorb.render.html", "zorb.testing" });
+        ok = ok && CheckForbidden(graph, "zorb.runtime", new string[] { "zorb.window", "zorb.app", "zorb.render.html", "zorb.render.graphics", "zorb.testing" });
+        ok = ok && CheckForbidden(graph, "zorb.app", new string[] { "zorb.ui", "zorb.window", "zorb.render", "zorb.runtime", "zorb.rpc", "zorb.testing" });
+        ok = ok && CheckForbidden(graph, "zorb.app.server", new string[] { "zorb.ui", "zorb.window", "zorb.render", "zorb.render.html", "zorb.render.graphics", "zorb.runtime", "zorb.testing" });
+        ok = ok && CheckForbidden(graph, "zorb.app.web", new string[] { "zorb.rpc", "zorb.app.server", "zorb.app.client", "zorb.testing" });
+        ok = ok && CheckForbidden(graph, "zorb.app.client", new string[] { "zorb.rpc", "zorb.render.html", "zorb.app.server", "zorb.app.web", "zorb.testing" });
+        return ok;
+    }
+
+    static bool CheckForbidden(Dictionary<string, List<string>> graph, string pkg, string[] bans) {
+        if (!graph.ContainsKey(pkg)) return true;
+        var seen = new Dictionary<string, bool>();
+        CollectTransitive(pkg, graph, seen);
+        for (int i = 0; i < bans.Length; i++) {
+            if (seen.ContainsKey(bans[i])) {
+                Console.WriteLine($"[FAIL] Transitive boundary violation: {pkg} depends on forbidden {bans[i]}");
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static void CollectTransitive(string pkg, Dictionary<string, List<string>> graph, Dictionary<string, bool> seen) {
+        if (!graph.ContainsKey(pkg)) return;
+        var deps = graph[pkg];
+        for (int i = 0; i < deps.Count; i++) {
+            string d = deps[i];
+            if (!seen.ContainsKey(d)) {
+                seen[d] = true;
+                CollectTransitive(d, graph, seen);
+            }
+        }
+    }
+
+    static List<string> ParseMemberGlobs(string text) {
+        var result = new List<string>();
+        bool inMembers = false;
+        var lines = text.Split("\n");
+        for (int i = 0; i < lines.Length; i++) {
+            string ln = StripComment(lines[i]).Trim();
+            if (ln.StartsWith("members")) { inMembers = true; }
+            if (!inMembers) continue;
+            ExtractAllQuoted(ln, result);
+            if (ln.Contains("]")) break;
+        }
+        return result;
+    }
+
+    static Dictionary<string, List<string>> ParseBuildGraph(string text) {
+        var graph = new Dictionary<string, List<string>>();
+        string section = "";
+        var lines = text.Split("\n");
+        for (int i = 0; i < lines.Length; i++) {
+            string ln = StripComment(lines[i]).Trim();
+            if (ln.Length == 0) continue;
+            if (ln.StartsWith("[") && ln.EndsWith("]")) { section = ln; continue; }
+            if (section == "[workspace.build.graph]" && ln.Contains("=")) {
+                int eq = ln.IndexOf("=");
+                string key = Unquote(ln.Substring(0, eq).Trim());
+                var deps = new List<string>();
+                ExtractAllQuoted(ln.Substring(eq + 1), deps);
+                graph[key] = deps;
+            }
+        }
+        return graph;
+    }
+
+    static string StripComment(string line) {
+        int idx = line.IndexOf("#");
+        return idx >= 0 ? line.Substring(0, idx) : line;
+    }
+
+    static string ExtractKeyName(string line) {
+        int eq = line.IndexOf("=");
+        return Unquote(line.Substring(0, eq).Trim());
+    }
+
+    static string ExtractQuotedAfterEq(string line) {
+        int eq = line.IndexOf("=");
+        return eq >= 0 ? Unquote(line.Substring(eq + 1).Trim()) : "";
+    }
+
+    static string ExtractInlineField(string line, string fieldName) {
+        string marker = fieldName;
+        int idx = line.IndexOf(marker);
+        if (idx < 0) return "";
+        string tail = line.Substring(idx + marker.Length);
+        int eq = tail.IndexOf("=");
+        if (eq < 0) return "";
+        var list = new List<string>();
+        ExtractAllQuoted(tail.Substring(eq + 1), list);
+        return list.Count > 0 ? list[0] : "";
+    }
+
+    static string Unquote(string s) {
+        if (s.Length >= 2 && s.StartsWith("\"") && s.EndsWith("\"")) {
+            return s.Substring(1, s.Length - 2);
+        }
+        return s;
+    }
+
+    static void ExtractAllQuoted(string text, List<string> target) {
+        string rest = text;
+        while (rest.Length > 0) {
+            int start = rest.IndexOf("\"");
+            if (start < 0) break;
+            rest = rest.Substring(start + 1);
+            int end = rest.IndexOf("\"");
+            if (end < 0) break;
+            target.Add(rest.Substring(0, end));
+            rest = rest.Substring(end + 1);
+        }
+    }
+
+    static bool SameStringSet(List<string> a, List<string> b) {
+        if (a.Count != b.Count) return false;
+        var set = new Dictionary<string, bool>();
+        for (int i = 0; i < a.Count; i++) set[a[i]] = true;
+        for (int i = 0; i < b.Count; i++) {
+            if (!set.ContainsKey(b[i])) return false;
+        }
+        return true;
+    }
+}

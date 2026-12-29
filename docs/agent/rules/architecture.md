@@ -49,8 +49,8 @@
 
 ## 三、包与命名空间约定
 
-- **包名**：全小写、点分层级，14 个工作区包：
-  `zorb.core`、`zorb.rpc`、`zorb.ui`、`zorb.window`、`zorb.render`、`zorb.render.html`、`zorb.render.graphics`、`zorb.runtime`、`zorb.app`、`zorb.app.server`、`zorb.app.web`、`zorb.app.client`、`zorb.templates`、`zorb.cli`。
+- **包名**：全小写、点分层级，15 个工作区包（14 个生产包 + 1 个可选测试包 `zorb.testing`）：
+  `zorb.core`、`zorb.rpc`、`zorb.ui`、`zorb.window`、`zorb.render`、`zorb.render.html`、`zorb.render.graphics`、`zorb.runtime`、`zorb.app`、`zorb.app.server`、`zorb.app.web`、`zorb.app.client`、`zorb.testing`、`zorb.templates`、`zorb.cli`。
 - **清单命名**：成员清单使用 `<包名>.z42.toml`，示例工程使用 `z42.toml`。
 - **命名空间**：帕斯卡命名与包名一一对应（如 `zorb.runtime` → `Zorb.Runtime`、`zorb.window` → `Zorb.Window`、`zorb.render.graphics` → `Zorb.Render.Graphics`、`zorb.app.client` → `Zorb.App.Client`）。
 

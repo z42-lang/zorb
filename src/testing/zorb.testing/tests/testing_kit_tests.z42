@@ -1,0 +1,59 @@
+using Std.Harness;
+using Zorb.Core;
+using Zorb.Rpc;
+using Zorb.UI;
+using Zorb.Render;
+using Zorb.App.Server;
+using Zorb.Testing;
+
+sealed class CounterTestView : IComponent {
+    readonly ISignal<int> _count = new Signal<int>(0);
+
+    public UiNode Build(IBuildContext ctx) {
+        int val = ctx.Watch(_count);
+        var count = _count;
+        return Ui.Column(
+            Ui.Heading($"Count: {val}", 1),
+            Ui.Button("Inc", () => count.Set(count.Value + 1))
+        );
+    }
+}
+
+[Test]
+void TestUiHostDrivesDomGraphicsRoundTripAndAssertions() {
+    var host = new TestUiHost(new CounterTestView());
+    Assert.Equal("dom", host.ActiveBackendId);
+    Assert.True(UiAssertions.TreeContainsText(host.CurrentTree, "Count: 0"));
+    Assert.True(UiAssertions.DomLogContains(host.Dom, "Count: 0"));
+
+    host.Click("0.1");
+    host.PumpFrame(16.0);
+    Assert.True(UiAssertions.TreeContainsText(host.CurrentTree, "Count: 1"));
+
+    host.SwitchToGraphics();
+    Assert.Equal("graphics", host.ActiveBackendId);
+    Assert.True(UiAssertions.GraphicsRenderedAtLeast(host.LastGraphics, 1));
+
+    host.SwitchToDom();
+    Assert.Equal("dom", host.ActiveBackendId);
+    host.Dispose();
+}
+
+[Test]
+void TestServerWiresHealthRouterAndRpcClientInThreeLines() {
+    var srv = new TestServer("kit-server");
+    srv.Dispatcher.Register("Echo", "Ping", req => RpcResponse.Ok($"pong:{req.Payload}"));
+    srv.Router.Get("/items/:id", ctx => ServerResponse.OkText($"item-{ctx.GetRouteParam("id")}"));
+
+    var health = srv.Get("/health");
+    Assert.Equal(200, health.StatusCode);
+
+    var item = srv.Get("/items/99");
+    Assert.Equal("item-99", item.Body);
+
+    var rpcRes = srv.RpcClient.Call("Echo", "Ping", "zorb");
+    Assert.True(rpcRes.IsOk);
+    Assert.Equal("pong:zorb", rpcRes.Payload);
+
+    srv.Dispose();
+}

@@ -1,0 +1,20 @@
+[project]
+name        = "zorb.testing"
+version     = "0.1.0"
+kind        = "lib"
+description = "Deterministic testing kit (TestUiHost, TestServer, UiAssertions) for zorb applications."
+license     = "MIT"
+
+[dependencies]
+"zorb.core"            = { path = "../../core/zorb.core" }
+"zorb.rpc"             = { path = "../../rpc/zorb.rpc" }
+"zorb.ui"              = { path = "../../ui/zorb.ui" }
+"zorb.render"          = { path = "../../render/zorb.render" }
+"zorb.render.html"     = { path = "../../render/zorb.render.html" }
+"zorb.render.graphics" = { path = "../../render/zorb.render.graphics" }
+"zorb.runtime"         = { path = "../../runtime/zorb.runtime" }
+"zorb.app"             = { path = "../../app/zorb.app" }
+"zorb.app.server"      = { path = "../../app/zorb.app.server" }
+
+[lints]
+"style.fnLinesHard" = "error"

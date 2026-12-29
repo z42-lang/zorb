@@ -1,0 +1,49 @@
+namespace Zorb.Testing;
+
+using Zorb.Core;
+using Zorb.Rpc;
+using Zorb.App.Server;
+
+/// Deterministic full-stack HTTP + RPC server test harness (zero sockets).
+public sealed class TestServer {
+    readonly InMemoryHttpServerBridge _bridge = new InMemoryHttpServerBridge();
+    readonly InMemoryLogger _logger = new InMemoryLogger();
+    readonly EndpointRouter _router = new EndpointRouter();
+    readonly RpcDispatcher _dispatcher = new RpcDispatcher();
+    readonly ServerApp _app;
+    readonly IRpcClient _rpcClient;
+
+    public InMemoryHttpServerBridge Bridge => _bridge;
+    public InMemoryLogger Logger => _logger;
+    public IHttpRouter Router => _router;
+    public IRpcDispatcher Dispatcher => _dispatcher;
+    public ServerApp App => _app;
+    public IRpcClient RpcClient => _rpcClient;
+
+    public TestServer(string appName = "test-server", string rpcBasePath = "/rpc") {
+        _router
+            .Use(new ExceptionMiddleware(true, _logger))
+            .Use(new CorsMiddleware("*"))
+            .Use(new LoggingMiddleware(_logger));
+        HealthEndpoint.MapHealth(_router, "/health");
+        new RpcEndpoint(_dispatcher, rpcBasePath).MountOn(_router);
+
+        _app = ServerApp.CreateBuilder(appName)
+            .UseBridge(_bridge)
+            .UseRouter(_router)
+            .Build();
+        _app.Start();
+
+        var transport = new HttpRpcTransport(new ServerBridgeRpcHttpSender(_bridge), rpcBasePath);
+        _rpcClient = new RpcClient(transport);
+    }
+
+    public ServerResponse Send(ServerRequest request) => _bridge.Simulate(request);
+    public ServerResponse Get(string path) => _bridge.Simulate(new ServerRequest("GET", path));
+    public ServerResponse Post(string path, string body = "") => _bridge.Simulate(new ServerRequest("POST", path, body));
+
+    public void Dispose() {
+        _app.Stop();
+        _app.Dispose();
+    }
+}

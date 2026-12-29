@@ -1,0 +1,67 @@
+namespace ZorbXtask;
+
+using Std.IO;
+
+public static class VerifyTemplates {
+    public static int Run(string root, string z42Bin) {
+        Console.WriteLine("[xtask verify-templates] Scaffolding, building, and smoke-running all 9 CLI templates...");
+        string scratch = Path.Join(root, "artifacts/verify-templates");
+        if (Directory.Exists(scratch)) Directory.Delete(scratch, true);
+        Directory.Create(scratch);
+
+        string[] templates = new string[] {
+            "site", "web", "webapi", "worker", "desktop", "mobile", "app", "fullstack", "uilib"
+        };
+
+        int code = 0;
+        try {
+            for (int i = 0; i < templates.Length; i++) {
+                int rc = VerifyOne(root, z42Bin, scratch, templates[i]);
+                if (rc != 0) {
+                    code = rc;
+                    break;
+                }
+            }
+        } finally {
+            if (Directory.Exists(scratch)) Directory.Delete(scratch, true);
+        }
+        if (code == 0) {
+            Console.WriteLine("[xtask verify-templates] ALL 9/9 TEMPLATES VERIFIED END-TO-END.");
+        }
+        return code;
+    }
+
+    static int VerifyOne(string root, string z42Bin, string scratch, string tpl) {
+        string outDir = Path.Join(scratch, $"smoke-{tpl}");
+        string cliManifest = Path.Join(root, "src/cli/zorb.cli/zorb.cli.z42.toml");
+        var scaffold = new Process(z42Bin)
+            .Arg("run").Arg(cliManifest).Arg("--")
+            .Arg("new").Arg(tpl)
+            .Arg("-n").Arg($"smoke-{tpl}")
+            .Arg("-o").Arg(outDir)
+            .Arg("--zorb-root").Arg(root)
+            .WorkingDirectory(root)
+            .Run();
+        if (scaffold.ExitCode != 0) {
+            Console.WriteLine($"[FAIL] scaffold '{tpl}':\n{scaffold.Stdout}\n{scaffold.Stderr}");
+            return 1;
+        }
+        if (tpl == "fullstack") {
+            int srv = RunInDir(z42Bin, Path.Join(outDir, "server"), "run", "fullstack/server");
+            if (srv != 0) return srv;
+            return RunInDir(z42Bin, Path.Join(outDir, "client"), "run", "fullstack/client");
+        }
+        string verb = tpl == "uilib" ? "build" : "run";
+        return RunInDir(z42Bin, outDir, verb, tpl);
+    }
+
+    static int RunInDir(string z42Bin, string dir, string verb, string label) {
+        var res = new Process(z42Bin).Arg(verb).WorkingDirectory(dir).Run();
+        if (res.ExitCode != 0) {
+            Console.WriteLine($"[FAIL] template '{label}' (`z42 {verb}`):\n{res.Stdout}\n{res.Stderr}");
+            return 1;
+        }
+        Console.WriteLine($"  [PASS] template '{label}' (`z42 {verb}`)");
+        return 0;
+    }
+}

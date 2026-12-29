@@ -1,23 +1,15 @@
-# scripts/
+# `scripts/` — `xtask` Repository Automation CLI (z42)
 
-## 职责
+Single entry point shared by local development and `.github/workflows/ci.yml` (CI → `xtask` → `z42` SDK).
 
-仓库级开发、构建、测试、文档校验与发布自动化入口（`xtask`），全部使用 z42 编写。遵循「CI → xtask → z42 SDK」三层委派原则，本地与 CI 共用同一命令面。
-
-## 功能索引
-
-| 功能 | 入口 / 文件 |
-|---|---|
-| `xtask` CLI 入口 | [src/Main.z42](src/Main.z42) |
-| 工程清单 | [xtask.z42.toml](xtask.z42.toml) |
-
-## 如何测试验证
+## Usage
 
 ```sh
-z42 run scripts/xtask.z42.toml
+z42 run scripts/xtask.z42.toml -- audit-dag         # Manifest/DAG sync, cycle check & transitive boundary audit
+z42 run scripts/xtask.z42.toml -- build             # Build all 15 workspace packages (0 errors, 0 warnings)
+z42 run scripts/xtask.z42.toml -- test              # Run all 14 package tests + architecture suite + 4 examples
+z42 run scripts/xtask.z42.toml -- verify-templates  # Scaffold, build, and smoke-run all 9 CLI templates
+z42 run scripts/xtask.z42.toml -- ci                # Full CI gate: audit-dag -> build -> test -> verify-templates
 ```
 
-## 关联文档
-
-- [架构与组织规范](../docs/agent/rules/architecture.md)
-- [AI 协作工作流](../docs/agent/rules/workflow.md)
+Set `Z42_BIN=/path/to/z42` if `z42` is not on `PATH` (otherwise defaults to `../z42/.z42/z42` or `z42`).

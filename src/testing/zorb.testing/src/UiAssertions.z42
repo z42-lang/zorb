@@ -1,0 +1,39 @@
+namespace Zorb.Testing;
+
+using Zorb.UI;
+using Zorb.Render.Html;
+using Zorb.Render.Graphics;
+
+/// Pure assertion helpers for declarative UI trees, DOM logs, and graphics command streams.
+public static class UiAssertions {
+    public static bool TreeContainsText(UiNode? node, string needle) {
+        if (node == null) return false;
+        string? text = node.Text;
+        if (text != null && text.Contains(needle)) return true;
+        for (int i = 0; i < node.Children.Count; i++) {
+            if (TreeContainsText(node.Children[i], needle)) return true;
+        }
+        return false;
+    }
+
+    public static bool TreeContainsKind(UiNode? node, UiNodeKind kind) {
+        if (node == null) return false;
+        if (node.Kind == kind) return true;
+        for (int i = 0; i < node.Children.Count; i++) {
+            if (TreeContainsKind(node.Children[i], kind)) return true;
+        }
+        return false;
+    }
+
+    public static bool DomLogContains(InMemoryDomBridge bridge, string snippet) {
+        for (int i = 0; i < bridge.Operations.Count; i++) {
+            if (bridge.Operations[i].Contains(snippet)) return true;
+        }
+        return false;
+    }
+
+    public static bool GraphicsRenderedAtLeast(InMemoryGraphicsContext? ctx, int minDrawCommands) {
+        if (ctx == null) return false;
+        return ctx.DrawCalls.Count >= minDrawCommands;
+    }
+}

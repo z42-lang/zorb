@@ -1,0 +1,64 @@
+using Std.Harness;
+using Zorb.Core;
+using Zorb.Rpc;
+using Zorb.UI;
+using Zorb.Render;
+using Zorb.Render.Html;
+using Zorb.Render.Graphics;
+using Zorb.App.Web;
+using Zorb.App.Client;
+using Zorb.Testing;
+
+sealed class ArchBannerComponent : IComponent {
+    readonly ISignal<string> _status;
+    public ArchBannerComponent(ISignal<string> status) { _status = status; }
+    public UiNode Build(IBuildContext ctx) =>
+        Ui.Column(
+            Ui.Heading("zorb architecture", 1),
+            Ui.Paragraph(ctx.Watch(_status))
+        );
+}
+
+[Test]
+void PureSsgRendersComponentWithoutInstantiatingRuntimeOrApp() {
+    var status = new Signal<string>("zero-runtime-ssg");
+    var doc = new HtmlDocument("SSG Check", "Pure HTML").WithoutRootWrapper().WithoutHydrationPaths();
+    string html = doc.RenderComponent(new ArchBannerComponent(status));
+    Assert.True(html.Contains("<h1>zorb architecture</h1>"));
+    Assert.True(html.Contains("<p>zero-runtime-ssg</p>"));
+}
+
+[Test]
+void FullStackRpcDrivesReactiveWebAppAndClientAppWithIdenticalComponent() {
+    var server = new TestServer("arch-server");
+    server.Dispatcher.Register("Status", "Get", req => RpcResponse.Ok($"ok:{req.Payload}"));
+
+    var reply = server.RpcClient.Call("Status", "Get", "v1");
+    Assert.True(reply.IsOk);
+    var sharedSignal = new Signal<string>(reply.Payload);
+
+    var dom = new InMemoryDomBridge();
+    var web = WebApp.CreateBuilder("arch-web")
+        .UseDomBridge(dom)
+        .UseRenderConfig(RenderConfig.ForMode(RenderMode.Dom))
+        .UseRoot(new ArchBannerComponent(sharedSignal))
+        .Build();
+    web.Start();
+    Assert.Equal("dom", web.Host.ActiveBackendId);
+    Assert.True(UiAssertions.DomLogContains(dom, "ok:v1"));
+
+    var gfx = new InMemoryGraphicsContext(GraphicsApiKind.Skia);
+    var desktop = DesktopApp.CreateBuilder("arch-desktop")
+        .UseGraphicsContext(gfx)
+        .UseRoot(new ArchBannerComponent(sharedSignal))
+        .Build();
+    desktop.Start();
+    Assert.Equal("desktop-graphics", desktop.Host.ActiveBackendId);
+    Assert.True(UiAssertions.GraphicsRenderedAtLeast(gfx, 1));
+
+    web.Stop();
+    web.Dispose();
+    desktop.Stop();
+    desktop.Dispose();
+    server.Dispose();
+}

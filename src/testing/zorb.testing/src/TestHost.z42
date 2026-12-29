@@ -1,0 +1,73 @@
+namespace Zorb.Testing;
+
+using Zorb.UI;
+using Zorb.Render;
+using Zorb.Render.Html;
+using Zorb.Render.Graphics;
+using Zorb.Runtime;
+
+/// Deterministic UI test harness bundling ManualFrameScheduler, DOM & Graphics test bridges, and UiHost.
+public sealed class TestUiHost {
+    readonly ManualFrameScheduler _frames = new ManualFrameScheduler();
+    readonly InMemoryDomBridge _dom = new InMemoryDomBridge();
+    InMemoryGraphicsContext? _lastGraphics;
+    readonly UiHost _host;
+
+    public ManualFrameScheduler Frames => _frames;
+    public InMemoryDomBridge Dom => _dom;
+    public InMemoryGraphicsContext? LastGraphics => _lastGraphics;
+    public IUiHost Host => _host;
+    public string ActiveBackendId => _host.ActiveBackendId;
+    public UiNode? CurrentTree => _host.CurrentTree;
+
+    public TestUiHost(IComponent root, RenderMode initialMode = RenderMode.Dom) {
+        var self = this;
+        var dom = _dom;
+        IRendererRegistry registry = new RendererRegistry()
+            .Register(
+                new RendererCapabilities("dom", RenderMode.Dom, 100, true, false, false),
+                () => new DomRenderBackend(dom))
+            .Register(
+                new RendererCapabilities("graphics", RenderMode.Graphics, 80, false, true, false),
+                () => {
+                    var ctx = new InMemoryGraphicsContext(GraphicsApiKind.Canvas2D);
+                    self.RecordGraphics(ctx);
+                    return new GraphicsRenderBackend("graphics", ctx, 80, null, null, null, true);
+                });
+
+        _host = UiHost.Create(root, registry, RenderConfig.ForMode(initialMode), null, _frames, null);
+        _host.Mount();
+    }
+
+    internal void RecordGraphics(InMemoryGraphicsContext ctx) {
+        _lastGraphics = ctx;
+    }
+
+    public void Click(string path) {
+        _host.DispatchEvent(path, UiEvent.Click());
+    }
+
+    public void Input(string path, string value) {
+        _host.DispatchEvent(path, UiEvent.Input(value));
+    }
+
+    public int PumpFrame(double timestampMs = 16.0) {
+        return _frames.Step(timestampMs);
+    }
+
+    public void Flush() {
+        _host.Flush();
+    }
+
+    public void SwitchToGraphics() {
+        _host.SwitchBackend(RenderConfig.ForMode(RenderMode.Graphics));
+    }
+
+    public void SwitchToDom() {
+        _host.SwitchBackend(RenderConfig.ForMode(RenderMode.Dom));
+    }
+
+    public void Dispose() {
+        _host.Dispose();
+    }
+}

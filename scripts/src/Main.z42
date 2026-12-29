@@ -1,5 +1,67 @@
+namespace ZorbXtask;
+
 using Std.IO;
 
 void Main() {
-    Console.WriteLine("zorb xtask — run `z42 build --workspace` to build all packages.");
+    string[] args = Environment.GetCommandLineArgs();
+    string cmd = args.Length > 0 ? args[0] : "help";
+    string root = ResolveRepoRoot();
+    string z42Bin = ResolveZ42Bin(root);
+
+    int code = DispatchCommand(cmd, root, z42Bin);
+    if (code != 0) {
+        Environment.Exit(code);
+    }
+}
+
+static int DispatchCommand(string cmd, string root, string z42Bin) {
+    if (cmd == "help" || cmd == "--help" || cmd == "-h") {
+        PrintUsage();
+        return 0;
+    }
+    if (cmd == "build") return BuildAndTest.RunBuild(root, z42Bin);
+    if (cmd == "test") return BuildAndTest.RunTests(root, z42Bin);
+    if (cmd == "audit-dag") return AuditDag.Run(root);
+    if (cmd == "verify-templates") return VerifyTemplates.Run(root, z42Bin);
+    if (cmd == "ci") return RunCi(root, z42Bin);
+
+    Console.WriteLine($"xtask: unknown command '{cmd}'. Run `xtask help` for usage.");
+    return 2;
+}
+
+static int RunCi(string root, string z42Bin) {
+    int rc = AuditDag.Run(root);
+    if (rc != 0) return rc;
+    rc = BuildAndTest.RunBuild(root, z42Bin);
+    if (rc != 0) return rc;
+    rc = BuildAndTest.RunTests(root, z42Bin);
+    if (rc != 0) return rc;
+    return VerifyTemplates.Run(root, z42Bin);
+}
+
+static string ResolveRepoRoot() {
+    string cwd = Environment.GetCurrentDirectory();
+    if (File.Exists(Path.Join(cwd, "z42.workspace.toml"))) return cwd;
+    string parent = Path.Join(cwd, "..");
+    if (File.Exists(Path.Join(parent, "z42.workspace.toml"))) return parent;
+    return cwd;
+}
+
+static string ResolveZ42Bin(string root) {
+    string env = Environment.GetEnvironmentVariable("Z42_BIN", "");
+    if (env.Length > 0) return env;
+    string sibling = Path.Join(root, "../z42/.z42/z42");
+    if (File.Exists(sibling)) return sibling;
+    return "z42";
+}
+
+static void PrintUsage() {
+    Console.WriteLine("zorb xtask — repository build, test, architecture audit, and template verification");
+    Console.WriteLine("");
+    Console.WriteLine("Commands:");
+    Console.WriteLine("  build              Build all workspace packages with zero-warning gate");
+    Console.WriteLine("  test               Run all package unit tests, architecture tests, and examples");
+    Console.WriteLine("  audit-dag          Audit z42.workspace.toml vs *.z42.toml, cycles, and transitive boundaries");
+    Console.WriteLine("  verify-templates   Scaffold, build, and smoke-run all 9 CLI templates");
+    Console.WriteLine("  ci                 Run full CI gate (audit-dag -> build -> test -> verify-templates)");
 }

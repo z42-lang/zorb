@@ -1,0 +1,6 @@
+namespace Zorb.Tests.Architecture;
+
+/// Marker anchor for the cross-package architecture test suite.
+public static class ArchitectureSuite {
+    public const string SuiteName = "zorb.tests.architecture";
+}

@@ -1,21 +1,9 @@
-# src/tests/
+# `src/tests/` — Cross-Package Architecture & Integration Tests
 
-## 职责
+- `architecture/` (`zorb.tests.architecture`): Verifies cross-layer invariants end-to-end using `zorb.testing` (`TestUiHost`, `TestServer`, `UiAssertions`), pure zero-runtime SSG (`HtmlDocument.RenderComponent`), and shared-component rendering across Web (`DOM`) and Desktop (`Graphics`).
 
-端到端与跨包集成测试（含前后端 RPC 联调、多端渲染契约校验与 CLI 集成测试）。单包单元测试随各包放在 `<pkg>/tests/` 下。
-
-## 功能索引
-
-| 类别 | 说明 |
-|---|---|
-| 端到端集成测试 | 规划中：覆盖 core + server + web/desktop/mobile 联动场景 |
-
-## 如何测试验证
+Run via:
 
 ```sh
-z42 test
+z42 run scripts/xtask.z42.toml -- test
 ```
-
-## 关联文档
-
-- [工作流与测试要求](../../docs/agent/rules/workflow.md)

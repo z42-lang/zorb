@@ -26,8 +26,44 @@ public static int RunCli(string[] args, ITemplateRegistry registry, IProjectScaf
     if (args[0] == "new") {
         return HandleNew(args, registry, scaffolder);
     }
+    if (args[0] == "doctor") {
+        return HandleDoctor(registry);
+    }
     Console.WriteLine($"zorb: unknown command '{args[0]}'. Run 'zorb --help' for usage.");
     return 2;
+}
+
+static int HandleDoctor(ITemplateRegistry registry) {
+    Console.WriteLine($"zorb doctor — environment & workspace diagnostics (zorb {ZorbVersion.Current})");
+    string cwd = Environment.GetCurrentDirectory();
+    Console.WriteLine($"  [ok] Working directory: {cwd}");
+
+    int tplCount = registry.ListAll().Count;
+    Console.WriteLine($"  [ok] Built-in templates registered: {tplCount}");
+
+    bool hasWs = File.Exists(Path.Join(cwd, "z42.workspace.toml"));
+    bool hasZorb = File.Exists(Path.Join(cwd, "zorb.toml"));
+    bool hasProj = File.Exists(Path.Join(cwd, "z42.toml"));
+    string wsStatus = hasWs ? "z42.workspace.toml detected" : (hasZorb ? "zorb.toml detected" : (hasProj ? "z42.toml detected" : "no manifest in cwd"));
+    Console.WriteLine($"  [info] Project context: {wsStatus}");
+
+    string z42Bin = Environment.GetEnvironmentVariable("Z42_BIN", "");
+    string probe = z42Bin.Length > 0 ? z42Bin : "z42";
+    string sdkNote = CheckSdk(probe);
+    Console.WriteLine($"  {sdkNote}");
+    return 0;
+}
+
+static string CheckSdk(string binary) {
+    try {
+        var res = new Process(binary).Arg("--version").Run();
+        if (res.ExitCode == 0) {
+            return $"[ok] z42 SDK ({binary}): {res.Stdout.Trim()}";
+        }
+        return $"[warn] z42 SDK ({binary}) exited with code {res.ExitCode}";
+    } catch (Exception ex) {
+        return $"[warn] z42 SDK ({binary}) not found on PATH ({ex.Message}); set Z42_BIN or add z42 to PATH";
+    }
 }
 
 static int HandleNew(string[] args, ITemplateRegistry registry, IProjectScaffolder scaffolder) {
@@ -91,6 +127,7 @@ static void PrintUsage() {
     Console.WriteLine("Usage:");
     Console.WriteLine("  zorb new list                                     List all project templates");
     Console.WriteLine("  zorb new <template> -n <name> [-o <dir>]          Create a new project from a template");
+    Console.WriteLine("  zorb doctor                                       Check z42 SDK, templates, and workspace health");
     Console.WriteLine("  zorb --version                                    Show zorb version");
 }
 

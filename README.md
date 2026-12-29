@@ -33,10 +33,8 @@ z42 build --workspace
 Run the starter examples or scaffold a new app from the built-in templates:
 
 ```sh
-z42 run examples/hello-zorb
-z42 run examples/z42-site
-(cd examples/fullstack-todo/server && z42 run)
-(cd examples/fullstack-todo/client && z42 run)
+z42 run scripts/xtask.z42.toml -- ci          # audit-dag -> build -> test -> verify-templates
+z42 run src/cli/zorb.cli/zorb.cli.z42.toml -- doctor
 z42 run src/cli/zorb.cli/zorb.cli.z42.toml -- new list
 z42 run src/cli/zorb.cli/zorb.cli.z42.toml -- new fullstack -n my-app
 ```
@@ -58,7 +56,7 @@ z42 run src/cli/zorb.cli/zorb.cli.z42.toml -- new fullstack -n my-app
 
 ```text
 zorb/
-├── z42.workspace.toml         # Root z42 workspace manifest & 14-package explicit DAG
+├── z42.workspace.toml         # Root z42 workspace manifest & 15-package explicit DAG
 ├── src/
 │   ├── core/                  # Pure language-level primitives (zorb.core)
 │   ├── rpc/                   # Independent full-stack RPC subsystem (zorb.rpc: contracts/codec/client/server)
@@ -73,14 +71,15 @@ zorb/
 │   │                          #   zorb.app.server — ServerApp, EndpointRouter (RouteGroup/:param), Middleware, RpcEndpoint & HealthEndpoint (zero UI/HTML)
 │   │                          #   zorb.app.web    — WebApp & SiteApp (Window + Runtime + HTML/DOM + Graphics)
 │   │                          #   zorb.app.client — ClientApp, DesktopApp & MobileApp (Window + Runtime + Graphics, zero HTML)
+│   ├── testing/               # Optional deterministic testing kit (zorb.testing: TestUiHost, TestServer, UiAssertions)
 │   ├── platforms/             # Native host bridge placeholders (web, desktop, mobile, server)
 │   ├── cli/                   # Developer CLI & .NET-style template engine (zorb.cli, zorb.templates)
-│   ├── tests/                 # End-to-end & cross-platform integration tests
+│   ├── tests/                 # Cross-package architecture & integration tests (src/tests/architecture/)
 │   └── benches/               # UI, RPC, and server performance benchmarks
 ├── examples/                  # Starter (hello-zorb), homepage (z42-site), and full-stack E2E (fullstack-todo)
-├── scripts/                   # Repo automation CLI (xtask, written in z42)
+├── scripts/                   # Repo automation CLI (xtask: build / test / audit-dag / verify-templates / ci)
 ├── docs/                      # learn/ + reference/ + internals/ books & agent/ rules
-├── .github/                   # CI workflows (delegating to xtask)
+├── .github/workflows/ci.yml   # GitHub Actions CI delegating strictly to xtask
 └── AGENTS.md                  # AI collaboration entry → docs/agent/
 ```
 
