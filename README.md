@@ -30,10 +30,11 @@ Install the [z42 SDK](https://github.com/z42-lang/z42#quick-start), then build t
 z42 build --workspace
 ```
 
-Run the starter example:
+Run the starter example or export the official z42 homepage:
 
 ```sh
 z42 run examples/hello-zorb
+z42 run examples/z42-site
 ```
 
 ---

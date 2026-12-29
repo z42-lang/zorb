@@ -77,3 +77,40 @@ void DefaultRouterNavigatesAndUpdatesSignal() {
     Assert.Equal("/playground", router.CurrentPath.Value);
     Assert.False(router.Navigate("/missing"));
 }
+
+[Test]
+void PageDocumentSupportsFullMetadataAndCleanStaticSiteExport() {
+    var platform = new StubPlatform();
+    IApp app = AppBuilder.Create("z42-site")
+        .UsePlatform(platform)
+        .UseRenderConfig(RenderConfig.ForMode(RenderMode.Ssr))
+        .UseRoot(new SamplePage("z42 Official"))
+        .Build();
+
+    var doc = new PageDocument("z42", "Systems language")
+        .WithBodyId("top")
+        .WithoutRootWrapper()
+        .WithoutHydrationPaths()
+        .AddHeadInlineScript("document.documentElement.className+=' js';")
+        .AddMetaProperty("og:type", "website")
+        .AddLink("icon", "./logo/web/favicon.svg", "image/svg+xml")
+        .AddStylesheet("./styles.css")
+        .AddDeferredScript("./script.js");
+
+    string html = app.RenderHtml(doc);
+    Assert.True(html.Contains("<body id=\"top\">"));
+    Assert.False(html.Contains("zorb-root"));
+    Assert.False(html.Contains("data-zorb-path"));
+    Assert.True(html.Contains("<meta property=\"og:type\" content=\"website\" />"));
+    Assert.True(html.Contains("<link rel=\"icon\" href=\"./logo/web/favicon.svg\" type=\"image/svg+xml\" />"));
+    Assert.True(html.Contains("<script src=\"./script.js\" defer></script>"));
+    Assert.True(html.Contains("<h1>z42 Official</h1>"));
+
+    IStaticSiteExporter exporter = new StaticSiteExporter();
+    var assets = new Std.Collections.List<StaticAsset>();
+    assets.Add(new StaticAsset("styles.css", "body{margin:0;}"));
+    assets.Add(new StaticAsset(".nojekyll", ""));
+    var result = exporter.Export("artifacts/test-ssg-out", app, doc, assets);
+    Assert.Equal(3, result.WrittenFiles.Count);
+    Assert.True(result.TotalBytes > html.Length);
+}

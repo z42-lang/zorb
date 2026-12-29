@@ -1,0 +1,75 @@
+namespace Zorb.UI;
+
+using Std.Collections;
+
+/// Discriminator for platform-agnostic vector graphic primitives.
+public enum VectorShapeKind {
+    Path,
+    Circle
+}
+
+/// Platform-agnostic vector primitive rendered as SVG on Web/SSR or vector paths on Graphics backends.
+public sealed class VectorShape {
+    public VectorShapeKind Kind { get; }
+    public string? Data { get; }
+    public double Cx { get; }
+    public double Cy { get; }
+    public double R { get; }
+
+    VectorShape(VectorShapeKind kind, string? data, double cx, double cy, double r) {
+        Kind = kind;
+        Data = data;
+        Cx = cx;
+        Cy = cy;
+        R = r;
+    }
+
+    public static VectorShape Path(string d) =>
+        new VectorShape(VectorShapeKind.Path, d, 0.0, 0.0, 0.0);
+
+    public static VectorShape Circle(double cx, double cy, double r) =>
+        new VectorShape(VectorShapeKind.Circle, null, cx, cy, r);
+}
+
+/// Pure data description of a scalable vector icon/graphic.
+public sealed class VectorGraphic {
+    public string ViewBox { get; set; }
+    public string Fill { get; set; }
+    public string? Stroke { get; set; }
+    public string? StrokeWidth { get; set; }
+    public string? StrokeLinecap { get; set; }
+    public string? StrokeLinejoin { get; set; }
+    public List<VectorShape> Shapes { get; }
+
+    public VectorGraphic(string viewBox = "0 0 24 24", string fill = "none") {
+        ViewBox = viewBox;
+        Fill = fill;
+        Stroke = null;
+        StrokeWidth = null;
+        StrokeLinecap = null;
+        StrokeLinejoin = null;
+        Shapes = new List<VectorShape>();
+    }
+
+    public VectorGraphic WithStroke(
+        string stroke = "currentColor",
+        string strokeWidth = "2",
+        string? linecap = "round",
+        string? linejoin = "round") {
+        Stroke = stroke;
+        StrokeWidth = strokeWidth;
+        StrokeLinecap = linecap;
+        StrokeLinejoin = linejoin;
+        return this;
+    }
+
+    public VectorGraphic AddPath(string d) {
+        Shapes.Add(VectorShape.Path(d));
+        return this;
+    }
+
+    public VectorGraphic AddCircle(double cx, double cy, double r) {
+        Shapes.Add(VectorShape.Circle(cx, cy, r));
+        return this;
+    }
+}
