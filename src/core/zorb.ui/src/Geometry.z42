@@ -1,0 +1,87 @@
+namespace Zorb.UI;
+
+/// RGBA color value independent of any rendering backend.
+[Record] public struct Color(int R, int G, int B, int A) {
+    public static Color Rgb(int r, int g, int b) => new Color(r, g, b, 255);
+    public static Color Rgba(int r, int g, int b, int a) => new Color(r, g, b, a);
+    public static Color Transparent => new Color(0, 0, 0, 0);
+    public static Color Black => new Color(0, 0, 0, 255);
+    public static Color White => new Color(255, 255, 255, 255);
+
+    /// Formats the color as CSS rgba(...) for DOM/SVG backends.
+    public string ToCss() {
+        double alpha = A / 255.0;
+        return $"rgba({R}, {G}, {B}, {alpha})";
+    }
+}
+
+/// Four-sided spacing (padding or margin).
+[Record] public struct EdgeInsets(double Top, double Right, double Bottom, double Left) {
+    public static EdgeInsets Zero => new EdgeInsets(0.0, 0.0, 0.0, 0.0);
+    public static EdgeInsets All(double value) => new EdgeInsets(value, value, value, value);
+    public static EdgeInsets Symmetric(double vertical, double horizontal) =>
+        new EdgeInsets(vertical, horizontal, vertical, horizontal);
+}
+
+/// Axis-aligned rectangle in logical pixels.
+[Record] public struct Rect(double X, double Y, double Width, double Height) {
+    public static Rect Zero => new Rect(0.0, 0.0, 0.0, 0.0);
+}
+
+/// Container main-axis flow direction.
+public enum LayoutDirection {
+    Column,
+    Row
+}
+
+/// Renderer-agnostic visual and layout style description.
+/// DOM backends map these to CSS; Graphics backends feed them to layout + draw commands.
+public sealed class UiStyle {
+    public LayoutDirection Direction { get; set; }
+    public double Width { get; set; }
+    public double Height { get; set; }
+    public double Gap { get; set; }
+    public EdgeInsets Padding { get; set; }
+    public bool HasBackground { get; set; }
+    public Color Background { get; set; }
+    public bool HasForeground { get; set; }
+    public Color Foreground { get; set; }
+    public double FontSize { get; set; }
+    public double BorderRadius { get; set; }
+
+    public UiStyle() {
+        Direction = LayoutDirection.Column;
+        Width = -1.0;
+        Height = -1.0;
+        Gap = 0.0;
+        Padding = EdgeInsets.Zero;
+        HasBackground = false;
+        Background = Color.Transparent;
+        HasForeground = false;
+        Foreground = Color.Black;
+        FontSize = 14.0;
+        BorderRadius = 0.0;
+    }
+
+    public UiStyle WithDirection(LayoutDirection dir) { Direction = dir; return this; }
+    public UiStyle WithSize(double width, double height) { Width = width; Height = height; return this; }
+    public UiStyle WithGap(double gap) { Gap = gap; return this; }
+    public UiStyle WithPadding(EdgeInsets padding) { Padding = padding; return this; }
+    public UiStyle WithBackground(Color color) { HasBackground = true; Background = color; return this; }
+    public UiStyle WithForeground(Color color) { HasForeground = true; Foreground = color; return this; }
+    public UiStyle WithFontSize(double size) { FontSize = size; return this; }
+    public UiStyle WithBorderRadius(double radius) { BorderRadius = radius; return this; }
+
+    public bool ValueEquals(UiStyle other) {
+        if (Direction != other.Direction) return false;
+        if (Width != other.Width || Height != other.Height) return false;
+        if (Gap != other.Gap) return false;
+        if (Padding != other.Padding) return false;
+        if (HasBackground != other.HasBackground) return false;
+        if (HasBackground && Background != other.Background) return false;
+        if (HasForeground != other.HasForeground) return false;
+        if (HasForeground && Foreground != other.Foreground) return false;
+        if (FontSize != other.FontSize || BorderRadius != other.BorderRadius) return false;
+        return true;
+    }
+}

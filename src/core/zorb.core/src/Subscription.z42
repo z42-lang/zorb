@@ -1,0 +1,42 @@
+namespace Zorb.Core;
+
+using Std.Collections;
+
+/// Represents a cancellable reactive or event subscription.
+public interface ISubscription {
+    /// Releases the subscription. Calling more than once is a no-op.
+    void Unsubscribe();
+}
+
+/// Subscription backed by an idempotent cleanup callback.
+public sealed class CallbackSubscription : ISubscription {
+    Action? _onUnsubscribe;
+
+    public CallbackSubscription(Action onUnsubscribe) {
+        _onUnsubscribe = onUnsubscribe;
+    }
+
+    public void Unsubscribe() {
+        var cb = _onUnsubscribe;
+        if (cb != null) {
+            _onUnsubscribe = null;
+            cb();
+        }
+    }
+}
+
+/// Tracks a group of subscriptions and releases them together.
+public sealed class SubscriptionBag : ISubscription {
+    readonly List<ISubscription> _items = new List<ISubscription>();
+
+    public void Add(ISubscription sub) {
+        _items.Add(sub);
+    }
+
+    public void Unsubscribe() {
+        for (int i = 0; i < _items.Count; i++) {
+            _items[i].Unsubscribe();
+        }
+        _items.Clear();
+    }
+}

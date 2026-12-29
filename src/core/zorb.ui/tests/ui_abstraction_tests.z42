@@ -1,0 +1,43 @@
+using Std.Harness;
+using Zorb.UI;
+
+[Test]
+void DefaultUiDifferProducesMinimalIncrementalPatches() {
+    IUiDiffer differ = new DefaultUiDiffer();
+
+    var prev = Ui.Column(
+        Ui.Heading("z42", 1),
+        Ui.Text("Hello"),
+        Ui.Button("Go")
+    );
+    var next = Ui.Column(
+        Ui.Heading("z42", 1),
+        Ui.Text("World"),
+        Ui.Button("Go")
+    );
+
+    var mountPatches = differ.Diff(null, prev);
+    Assert.Equal(1, mountPatches.Count);
+    Assert.Equal(UiPatchKind.Mount, mountPatches[0].Kind);
+
+    var updatePatches = differ.Diff(prev, next);
+    Assert.Equal(1, updatePatches.Count);
+    Assert.Equal(UiPatchKind.UpdateText, updatePatches[0].Kind);
+    Assert.Equal("0.1", updatePatches[0].Path);
+
+    var unmountPatches = differ.Diff(next, null);
+    Assert.Equal(1, unmountPatches.Count);
+    Assert.Equal(UiPatchKind.Unmount, unmountPatches[0].Kind);
+}
+
+[Test]
+void UiBuildersSetSemanticNodeKindsAndProps() {
+    var link = Ui.Link("Docs", "https://z42-lang.github.io/z42/");
+    Assert.Equal(UiNodeKind.Link, link.Kind);
+    Assert.Equal("Docs", link.Text);
+    Assert.Equal("https://z42-lang.github.io/z42/", link.Props["href"]);
+
+    var code = Ui.Code("void Main() {}", "z42");
+    Assert.Equal(UiNodeKind.Code, code.Kind);
+    Assert.Equal("z42", code.Props["lang"]);
+}

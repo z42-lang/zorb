@@ -1,0 +1,71 @@
+using Std.Harness;
+using Zorb.Core;
+
+class SignalProbe {
+    public int Count;
+    public int Last = -1;
+}
+
+[Test]
+void SignalNotifiesOnlyOnChangeAndSupportsUnsubscribe() {
+    ISignal<int> counter = new Signal<int>(1);
+    var probe = new SignalProbe();
+
+    ISubscription sub = counter.Subscribe((int v) => {
+        probe.Count = probe.Count + 1;
+        probe.Last = v;
+    });
+
+    counter.Set(1);
+    Assert.Equal(0, probe.Count);
+
+    counter.Set(5);
+    Assert.Equal(1, probe.Count);
+    Assert.Equal(5, probe.Last);
+
+    counter.Update((int v) => v + 2);
+    Assert.Equal(2, probe.Count);
+    Assert.Equal(7, counter.Value);
+
+    sub.Unsubscribe();
+    sub.Unsubscribe(); // idempotent
+    counter.Set(10);
+    Assert.Equal(2, probe.Count);
+}
+
+[Test]
+void ComputedTracksUpstreamSignals() {
+    ISignal<int> a = new Signal<int>(2);
+    ISignal<int> b = new Signal<int>(3);
+    var sum = Computed<int>.Create(() => a.Value + b.Value)
+        .DependOn<int>(a)
+        .DependOn<int>(b);
+
+    Assert.Equal(5, sum.Value);
+
+    a.Set(10);
+    Assert.Equal(13, sum.Value);
+
+    b.Set(20);
+    Assert.Equal(30, sum.Value);
+
+    sum.Dispose();
+    a.Set(100);
+    Assert.Equal(30, sum.Value);
+}
+
+[Test]
+void RenderConfigFactoriesSetExpectedDefaults() {
+    var autoCfg = RenderConfig.Auto();
+    Assert.Equal(RenderMode.Auto, autoCfg.Mode);
+    Assert.Null(autoCfg.PreferredBackend);
+
+    var gfxCfg = RenderConfig.ForMode(RenderMode.Graphics)
+        .WithViewport(1024.0, 768.0, 2.0)
+        .WithOption("vsync", "true");
+    Assert.Equal(RenderMode.Graphics, gfxCfg.Mode);
+    Assert.Equal(1024.0, gfxCfg.ViewportWidth);
+    Assert.Equal(768.0, gfxCfg.ViewportHeight);
+    Assert.Equal(2.0, gfxCfg.DevicePixelRatio);
+    Assert.Equal("true", gfxCfg.Options["vsync"]);
+}

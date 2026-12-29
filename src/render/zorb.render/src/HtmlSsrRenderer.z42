@@ -1,0 +1,139 @@
+namespace Zorb.Render;
+
+using Std.Collections;
+using Std.Text;
+using Zorb.Core;
+using Zorb.UI;
+
+/// Contract for rendering a UiNode tree to a server-side HTML string (SSR / SSG).
+public interface ISsrRenderer {
+    string RenderToString(UiNode root);
+}
+
+/// Pluggable SSR HTML render backend ("ssr-html") for websites, docs, and initial page hydration.
+public sealed class HtmlSsrRenderBackend : IRenderBackend, ISsrRenderer {
+    readonly RendererCapabilities _caps;
+    UiNode? _root;
+    public string LastHtml { get; private set; }
+
+    public HtmlSsrRenderBackend(string id = "ssr-html", int priority = 40) {
+        _caps = new RendererCapabilities(id, RenderMode.Ssr, priority, false, false, true);
+        _root = null;
+        LastHtml = "";
+    }
+
+    public RendererCapabilities Capabilities => _caps;
+    public bool IsAvailable() => true;
+    public void Initialize(RenderConfig config) { }
+
+    public void Commit(List<UiPatch> patches, UiNode? rootSnapshot) {
+        _root = rootSnapshot;
+    }
+
+    public void Present() {
+        var root = _root;
+        LastHtml = root != null ? RenderToString(root) : "";
+    }
+
+    public void Dispose() {
+        _root = null;
+        LastHtml = "";
+    }
+
+    public string RenderToString(UiNode root) {
+        var sb = new StringBuilder();
+        WriteNode(root, "0", sb);
+        return sb.ToString();
+    }
+
+    static void WriteNode(UiNode node, string path, StringBuilder sb) {
+        string tag = ResolveTag(node);
+        sb.Append("<").Append(tag).Append(" data-zorb-path=\"").Append(path).Append("\"");
+
+        WriteAttributes(node, sb);
+        string inlineStyle = BuildInlineStyle(node.Style);
+        if (inlineStyle.Length > 0) {
+            sb.Append(" style=\"").Append(EscapeAttr(inlineStyle)).Append("\"");
+        }
+
+        if (node.Kind == UiNodeKind.Input || node.Kind == UiNodeKind.Image) {
+            if (node.Kind == UiNodeKind.Input && node.Text != null) {
+                sb.Append(" value=\"").Append(EscapeAttr(node.Text)).Append("\"");
+            }
+            sb.Append(" />");
+            return;
+        }
+
+        sb.Append(">");
+        if (node.Kind == UiNodeKind.Code) {
+            sb.Append("<code>");
+        }
+        if (node.Text != null) {
+            sb.Append(EscapeHtml(node.Text));
+        }
+        for (int i = 0; i < node.Children.Count; i++) {
+            WriteNode(node.Children[i], $"{path}.{i}", sb);
+        }
+        if (node.Kind == UiNodeKind.Code) {
+            sb.Append("</code>");
+        }
+        sb.Append("</").Append(tag).Append(">");
+    }
+
+    static string ResolveTag(UiNode node) {
+        if (node.Kind == UiNodeKind.Container) return "div";
+        if (node.Kind == UiNodeKind.Text) return "span";
+        if (node.Kind == UiNodeKind.Heading) {
+            if (node.Props.ContainsKey("level")) {
+                return $"h{node.Props["level"]}";
+            }
+            return "h1";
+        }
+        if (node.Kind == UiNodeKind.Link) return "a";
+        if (node.Kind == UiNodeKind.Code) return "pre";
+        if (node.Kind == UiNodeKind.Button) return "button";
+        if (node.Kind == UiNodeKind.Input) return "input";
+        if (node.Kind == UiNodeKind.TextArea) return "textarea";
+        if (node.Kind == UiNodeKind.Image) return "img";
+        if (node.Kind == UiNodeKind.Canvas) return "canvas";
+        return "div";
+    }
+
+    static void WriteAttributes(UiNode node, StringBuilder sb) {
+        foreach (var kv in node.Props) {
+            if (node.Kind == UiNodeKind.Heading && kv.Key == "level") {
+                continue;
+            }
+            string attrName = (node.Kind == UiNodeKind.Code && kv.Key == "lang") ? "data-lang" : kv.Key;
+            sb.Append(" ").Append(attrName).Append("=\"").Append(EscapeAttr(kv.Value)).Append("\"");
+        }
+    }
+
+    static string BuildInlineStyle(UiStyle style) {
+        var sb = new StringBuilder();
+        if (style.Direction == LayoutDirection.Row) {
+            sb.Append("display:flex;flex-direction:row;");
+        }
+        if (style.Gap > 0.0) {
+            sb.Append($"gap:{style.Gap}px;");
+        }
+        if (style.HasBackground) {
+            sb.Append($"background:{style.Background.ToCss()};");
+        }
+        if (style.HasForeground) {
+            sb.Append($"color:{style.Foreground.ToCss()};");
+        }
+        return sb.ToString();
+    }
+
+    static string EscapeHtml(string input) {
+        return input
+            .Replace("&", "&amp;")
+            .Replace("<", "&lt;")
+            .Replace(">", "&gt;");
+    }
+
+    static string EscapeAttr(string input) {
+        return EscapeHtml(input).Replace("\"", "&quot;");
+    }
+}

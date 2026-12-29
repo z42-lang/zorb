@@ -1,0 +1,160 @@
+namespace Zorb.Web;
+
+using Std.Collections;
+using Zorb.Core;
+using Zorb.UI;
+using Zorb.Render;
+
+/// Low-level DOM bridge contract.
+/// In browser-wasm this binds to JS DOM APIs; in tests InMemoryDomBridge records operations.
+public interface IDomBridge {
+    void MountElement(string path, string tagName, string? text, UiStyle style);
+    void UpdateText(string path, string? text);
+    void UpdateStyle(string path, UiStyle style);
+    void SetAttribute(string path, string name, string value);
+    void RemoveElement(string path);
+    void ClearRoot();
+}
+
+/// Deterministic in-memory DOM bridge for unit testing and diagnostics.
+public sealed class InMemoryDomBridge : IDomBridge {
+    public List<string> Operations { get; }
+
+    public InMemoryDomBridge() {
+        Operations = new List<string>();
+    }
+
+    public void MountElement(string path, string tagName, string? text, UiStyle style) {
+        string label = text != null ? $" \"{text}\"" : "";
+        Operations.Add($"mount {path} <{tagName}>{label}");
+    }
+
+    public void UpdateText(string path, string? text) {
+        string t = text != null ? text : "";
+        Operations.Add($"text {path} \"{t}\"");
+    }
+
+    public void UpdateStyle(string path, UiStyle style) {
+        Operations.Add($"style {path} dir={style.Direction}");
+    }
+
+    public void SetAttribute(string path, string name, string value) {
+        Operations.Add($"attr {path} {name}={value}");
+    }
+
+    public void RemoveElement(string path) {
+        Operations.Add($"remove {path}");
+    }
+
+    public void ClearRoot() {
+        Operations.Add("clear-root");
+    }
+}
+
+/// Web DOM rendering backend ("web-dom") consuming incremental UiPatches directly.
+public sealed class WebDomBackend : IRenderBackend {
+    readonly RendererCapabilities _caps;
+    readonly IDomBridge _bridge;
+    readonly Func<bool>? _availabilityProbe;
+
+    public IDomBridge Bridge => _bridge;
+
+    public WebDomBackend(
+        IDomBridge? bridge = null,
+        int priority = 100,
+        Func<bool>? availabilityProbe = null) {
+        _caps = new RendererCapabilities("web-dom", RenderMode.Dom, priority, true, false, false);
+        _bridge = bridge != null ? bridge : new InMemoryDomBridge();
+        _availabilityProbe = availabilityProbe;
+    }
+
+    public RendererCapabilities Capabilities => _caps;
+
+    public bool IsAvailable() {
+        var probe = _availabilityProbe;
+        if (probe == null) return true;
+        return probe();
+    }
+
+    public void Initialize(RenderConfig config) { }
+
+    public void Commit(List<UiPatch> patches, UiNode? rootSnapshot) {
+        for (int i = 0; i < patches.Count; i++) {
+            ApplyPatch(patches[i]);
+        }
+    }
+
+    public void Present() { }
+
+    public void Dispose() {
+        _bridge.ClearRoot();
+    }
+
+    void ApplyPatch(UiPatch patch) {
+        var node = patch.Node;
+        if (patch.Kind == UiPatchKind.Mount && node != null) {
+            MountRecursive(patch.Path, node);
+            return;
+        }
+        if (patch.Kind == UiPatchKind.Unmount) {
+            _bridge.RemoveElement(patch.Path);
+            return;
+        }
+        if (patch.Kind == UiPatchKind.Replace && node != null) {
+            _bridge.RemoveElement(patch.Path);
+            MountRecursive(patch.Path, node);
+            return;
+        }
+        if (patch.Kind == UiPatchKind.UpdateText && node != null) {
+            _bridge.UpdateText(patch.Path, node.Text);
+            return;
+        }
+        if (patch.Kind == UiPatchKind.UpdateStyle && node != null) {
+            _bridge.UpdateStyle(patch.Path, node.Style);
+            return;
+        }
+        if (patch.Kind == UiPatchKind.UpdateProps && node != null) {
+            foreach (var kv in node.Props) {
+                _bridge.SetAttribute(patch.Path, kv.Key, kv.Value);
+            }
+            return;
+        }
+        if (patch.Kind == UiPatchKind.InsertChild && node != null) {
+            MountRecursive($"{patch.Path}.{patch.ChildIndex}", node);
+            return;
+        }
+        if (patch.Kind == UiPatchKind.RemoveChild) {
+            _bridge.RemoveElement($"{patch.Path}.{patch.ChildIndex}");
+        }
+    }
+
+    void MountRecursive(string path, UiNode node) {
+        _bridge.MountElement(path, MapTag(node), node.Text, node.Style);
+        foreach (var kv in node.Props) {
+            if (node.Kind == UiNodeKind.Heading && kv.Key == "level") {
+                continue;
+            }
+            _bridge.SetAttribute(path, kv.Key, kv.Value);
+        }
+        for (int i = 0; i < node.Children.Count; i++) {
+            MountRecursive($"{path}.{i}", node.Children[i]);
+        }
+    }
+
+    static string MapTag(UiNode node) {
+        var kind = node.Kind;
+        if (kind == UiNodeKind.Container) return "div";
+        if (kind == UiNodeKind.Text) return "span";
+        if (kind == UiNodeKind.Heading) {
+            return node.Props.ContainsKey("level") ? $"h{node.Props["level"]}" : "h1";
+        }
+        if (kind == UiNodeKind.Link) return "a";
+        if (kind == UiNodeKind.Code) return "pre";
+        if (kind == UiNodeKind.Button) return "button";
+        if (kind == UiNodeKind.Input) return "input";
+        if (kind == UiNodeKind.TextArea) return "textarea";
+        if (kind == UiNodeKind.Image) return "img";
+        if (kind == UiNodeKind.Canvas) return "canvas";
+        return "div";
+    }
+}

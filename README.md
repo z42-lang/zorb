@@ -56,7 +56,8 @@ zorb/
 ├── z42.workspace.toml         # Root z42 workspace manifest & package build graph
 ├── src/
 │   ├── core/                  # Platform-agnostic framework core (zorb.core, zorb.ui, zorb.rpc)
-│   ├── server/                # Server runtime, routing, middleware & SSR (zorb.server)
+│   ├── render/                # Pluggable rendering runtime, layout/graphics pipeline & SSR (zorb.render)
+│   ├── server/                # Server runtime, routing, middleware & SSR host (zorb.server)
 │   ├── platforms/             # Target adapters: web (zorb.web), desktop (zorb.desktop), mobile (zorb.mobile)
 │   ├── cli/                   # Developer CLI & dev-server orchestration (zorb.cli)
 │   ├── tests/                 # End-to-end & cross-platform integration tests

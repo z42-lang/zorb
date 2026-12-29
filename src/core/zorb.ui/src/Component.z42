@@ -1,0 +1,22 @@
+namespace Zorb.UI;
+
+using Zorb.Core;
+
+/// Interface passed into IComponent.Build, keeping components decoupled from
+/// render host internals and any concrete rendering backend.
+public interface IBuildContext {
+    /// Active render configuration.
+    RenderConfig RenderConfig { get; }
+
+    /// Identifier of the active render backend (e.g. "web-dom", "web-canvas", "ssr-html").
+    string ActiveBackendId { get; }
+
+    /// Reads a reactive signal and registers automatic invalidation on changes.
+    T Watch<T>(IReadOnlySignal<T> signal);
+}
+
+/// Platform-agnostic declarative UI component contract.
+public interface IComponent {
+    /// Builds a pure data UiNode tree describing the component's current view.
+    UiNode Build(IBuildContext ctx);
+}

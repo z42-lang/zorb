@@ -1,0 +1,112 @@
+namespace Zorb.UI;
+
+using Std.Collections;
+
+/// Incremental mutation operation emitted by IUiDiffer and consumed by IRenderBackend.
+public enum UiPatchKind {
+    Mount,
+    Unmount,
+    Replace,
+    UpdateText,
+    UpdateStyle,
+    UpdateProps,
+    InsertChild,
+    RemoveChild
+}
+
+/// Single diff operation targeting a node path (e.g. "0", "0.1", "0.1.2").
+public sealed class UiPatch {
+    public UiPatchKind Kind { get; }
+    public string Path { get; }
+    public UiNode? Node { get; }
+    public int ChildIndex { get; }
+
+    public UiPatch(UiPatchKind kind, string path, UiNode? node = null, int childIndex = -1) {
+        Kind = kind;
+        Path = path;
+        Node = node;
+        ChildIndex = childIndex;
+    }
+}
+
+/// Independent tree-diffing subcomponent contract.
+public interface IUiDiffer {
+    /// Produces the minimal patch sequence transforming `prev` into `next`.
+    List<UiPatch> Diff(UiNode? prev, UiNode? next);
+}
+
+/// Default structural UI tree differ.
+public sealed class DefaultUiDiffer : IUiDiffer {
+    public List<UiPatch> Diff(UiNode? prev, UiNode? next) {
+        var patches = new List<UiPatch>();
+        DiffNode("0", prev, next, patches);
+        return patches;
+    }
+
+    static void DiffNode(string path, UiNode? prev, UiNode? next, List<UiPatch> patches) {
+        if (prev == null && next == null) {
+            return;
+        }
+        if (prev == null && next != null) {
+            patches.Add(new UiPatch(UiPatchKind.Mount, path, next));
+            return;
+        }
+        if (prev != null && next == null) {
+            patches.Add(new UiPatch(UiPatchKind.Unmount, path));
+            return;
+        }
+        if (prev == null || next == null) {
+            return;
+        }
+
+        if (prev.Kind != next.Kind || !StringsEqual(prev.Key, next.Key)) {
+            patches.Add(new UiPatch(UiPatchKind.Replace, path, next));
+            return;
+        }
+
+        if (!StringsEqual(prev.Text, next.Text)) {
+            patches.Add(new UiPatch(UiPatchKind.UpdateText, path, next));
+        }
+
+        if (!prev.Style.ValueEquals(next.Style)) {
+            patches.Add(new UiPatch(UiPatchKind.UpdateStyle, path, next));
+        }
+
+        if (!PropsEqual(prev.Props, next.Props)) {
+            patches.Add(new UiPatch(UiPatchKind.UpdateProps, path, next));
+        }
+
+        DiffChildren(path, prev.Children, next.Children, patches);
+    }
+
+    static void DiffChildren(string parentPath, List<UiNode> prev, List<UiNode> next, List<UiPatch> patches) {
+        int common = prev.Count < next.Count ? prev.Count : next.Count;
+        for (int i = 0; i < common; i++) {
+            DiffNode($"{parentPath}.{i}", prev[i], next[i], patches);
+        }
+        for (int i = common; i < next.Count; i++) {
+            patches.Add(new UiPatch(UiPatchKind.InsertChild, parentPath, next[i], i));
+        }
+        for (int i = prev.Count - 1; i >= common; i--) {
+            patches.Add(new UiPatch(UiPatchKind.RemoveChild, parentPath, null, i));
+        }
+    }
+
+    static bool StringsEqual(string? a, string? b) {
+        if (a == null && b == null) return true;
+        if (a == null || b == null) return false;
+        return a == b;
+    }
+
+    static bool PropsEqual(Dictionary<string, string> a, Dictionary<string, string> b) {
+        if (a.Count != b.Count) {
+            return false;
+        }
+        foreach (var kv in a) {
+            if (!b.ContainsKey(kv.Key) || b[kv.Key] != kv.Value) {
+                return false;
+            }
+        }
+        return true;
+    }
+}

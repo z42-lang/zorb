@@ -1,0 +1,67 @@
+using Std.Harness;
+using Zorb.Core;
+using Zorb.UI;
+using Zorb.Render;
+using Zorb.Web;
+
+class WebDemoComponent : IComponent {
+    readonly ISignal<int> _clicks;
+
+    public WebDemoComponent(ISignal<int> clicks) {
+        _clicks = clicks;
+    }
+
+    public UiNode Build(IBuildContext ctx) {
+        var sig = _clicks;
+        int n = ctx.Watch(sig);
+        return Ui.Column(
+            Ui.Heading($"Mode:{ctx.ActiveBackendId}", 1),
+            Ui.Text($"Clicks:{n}"),
+            Ui.Button("Click", () => sig.Set(sig.Value + 1))
+        ).WithStyle(new UiStyle().WithPadding(EdgeInsets.All(12.0)).WithGap(6.0));
+    }
+}
+
+[Test]
+void WebHostDynamicallySwitchesBetweenDomGraphicsAndSsrBackends() {
+    var domBridge = new InMemoryDomBridge();
+    var canvasBridge = new InMemoryCanvas2DBridge();
+    ISignal<int> clicks = new Signal<int>(0);
+    var comp = new WebDemoComponent(clicks);
+
+    // 1. Start in DOM mode
+    IUiHost host = WebHost.CreateHost(comp, RenderConfig.ForMode(RenderMode.Dom), domBridge, canvasBridge);
+    host.Mount();
+    Assert.Equal(WebHost.DomBackendId, host.ActiveBackendId);
+    Assert.Equal(RenderMode.Dom, host.ActiveRenderMode);
+    Assert.Equal(4, domBridge.Operations.Count);
+    Assert.Equal(0, canvasBridge.DrawCalls.Count);
+
+    // 2. Click triggers incremental DOM text patch (no full remount)
+    Assert.True(host.DispatchEvent("0.2", UiEvent.Click()));
+    Assert.Equal(1, clicks.Value);
+    Assert.Equal(5, domBridge.Operations.Count);
+    Assert.Equal("text 0.1 \"Clicks:1\"", domBridge.Operations[4]);
+
+    // 3. Switch dynamically to Graphics API (Canvas2D) mode at runtime
+    host.SwitchBackend(RenderConfig.ForMode(RenderMode.Graphics).WithViewport(800.0, 600.0, 2.0));
+    Assert.Equal(WebHost.CanvasBackendId, host.ActiveBackendId);
+    Assert.Equal(RenderMode.Graphics, host.ActiveRenderMode);
+    Assert.Equal(1, clicks.Value);
+    Assert.True(canvasBridge.DrawCalls.Count > 0);
+    Assert.Equal("begin 800x600@2", canvasBridge.DrawCalls[0]);
+
+    // 4. Click again while running on Canvas2D -> re-renders frame with updated Clicks:2
+    int beforeCalls = canvasBridge.DrawCalls.Count;
+    Assert.True(host.DispatchEvent("0.2", UiEvent.Click()));
+    Assert.Equal(2, clicks.Value);
+    Assert.True(canvasBridge.DrawCalls.Count > beforeCalls);
+
+    // 5. Switch dynamically to SSR HTML backend
+    host.SwitchBackend(RenderConfig.ForMode(RenderMode.Ssr));
+    Assert.Equal(WebHost.SsrBackendId, host.ActiveBackendId);
+    Assert.Equal(RenderMode.Ssr, host.ActiveRenderMode);
+    Assert.Equal(2, clicks.Value);
+
+    host.Dispose();
+}

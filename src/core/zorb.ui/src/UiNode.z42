@@ -1,0 +1,154 @@
+namespace Zorb.UI;
+
+using Std.Collections;
+
+/// Logical UI primitive kind. Renderers map each kind to DOM tags, SSR HTML,
+/// native controls, or 2D/GPU draw operations.
+public enum UiNodeKind {
+    Container,
+    Text,
+    Heading,
+    Link,
+    Code,
+    Button,
+    Input,
+    TextArea,
+    Image,
+    Canvas
+}
+
+/// Discriminator for platform-agnostic UI input events.
+public enum UiEventKind {
+    Click,
+    Input,
+    KeyDown,
+    PointerMove,
+    Focus,
+    Blur
+}
+
+/// Platform-agnostic UI input event dispatched from a render backend back to IUiHost.
+public sealed class UiEvent {
+    public UiEventKind Kind { get; }
+    public string? Value { get; }
+    public double X { get; }
+    public double Y { get; }
+
+    UiEvent(UiEventKind kind, string? value = null, double x = 0.0, double y = 0.0) {
+        Kind = kind;
+        Value = value;
+        X = x;
+        Y = y;
+    }
+
+    public static UiEvent Click() => new UiEvent(UiEventKind.Click);
+    public static UiEvent Input(string value) => new UiEvent(UiEventKind.Input, value);
+    public static UiEvent KeyDown(string key) => new UiEvent(UiEventKind.KeyDown, key);
+    public static UiEvent PointerMove(double x, double y) => new UiEvent(UiEventKind.PointerMove, null, x, y);
+    public static UiEvent Focus() => new UiEvent(UiEventKind.Focus);
+    public static UiEvent Blur() => new UiEvent(UiEventKind.Blur);
+}
+
+/// Pure data description of a UI element. Contains no DOM, SSR, or GPU handles.
+public sealed class UiNode {
+    public UiNodeKind Kind { get; }
+    public string? Key { get; set; }
+    public string? Text { get; set; }
+    public UiStyle Style { get; set; }
+    public Dictionary<string, string> Props { get; }
+    public List<UiNode> Children { get; }
+    public Action? OnClick { get; set; }
+    public Action<string>? OnInput { get; set; }
+
+    public UiNode(UiNodeKind kind) {
+        Kind = kind;
+        Key = null;
+        Text = null;
+        Style = new UiStyle();
+        Props = new Dictionary<string, string>();
+        Children = new List<UiNode>();
+        OnClick = null;
+        OnInput = null;
+    }
+
+    public UiNode WithKey(string key) { Key = key; return this; }
+    public UiNode WithText(string text) { Text = text; return this; }
+    public UiNode WithStyle(UiStyle style) { Style = style; return this; }
+    public UiNode WithProp(string name, string value) { Props[name] = value; return this; }
+    public UiNode WithChild(UiNode child) { Children.Add(child); return this; }
+    public UiNode WithOnClick(Action handler) { OnClick = handler; return this; }
+    public UiNode WithOnInput(Action<string> handler) { OnInput = handler; return this; }
+
+    public UiNode WithChildren(params UiNode[] children) {
+        for (int i = 0; i < children.Length; i++) {
+            Children.Add(children[i]);
+        }
+        return this;
+    }
+}
+
+/// Ergonomic factory helpers for constructing declarative UI trees.
+public static class Ui {
+    public static UiNode Column(params UiNode[] children) {
+        var node = new UiNode(UiNodeKind.Container);
+        node.Style.Direction = LayoutDirection.Column;
+        return node.WithChildren(children);
+    }
+
+    public static UiNode Row(params UiNode[] children) {
+        var node = new UiNode(UiNodeKind.Container);
+        node.Style.Direction = LayoutDirection.Row;
+        return node.WithChildren(children);
+    }
+
+    public static UiNode Box(params UiNode[] children) {
+        return new UiNode(UiNodeKind.Container).WithChildren(children);
+    }
+
+    public static UiNode Text(string content) {
+        return new UiNode(UiNodeKind.Text).WithText(content);
+    }
+
+    public static UiNode Heading(string content, int level = 1) {
+        int clamped = level < 1 ? 1 : (level > 6 ? 6 : level);
+        return new UiNode(UiNodeKind.Heading)
+            .WithText(content)
+            .WithProp("level", $"{clamped}");
+    }
+
+    public static UiNode Link(string label, string href) {
+        return new UiNode(UiNodeKind.Link)
+            .WithText(label)
+            .WithProp("href", href);
+    }
+
+    public static UiNode Code(string source, string language = "z42") {
+        return new UiNode(UiNodeKind.Code)
+            .WithText(source)
+            .WithProp("lang", language);
+    }
+
+    public static UiNode Button(string label, Action? onClick = null) {
+        var node = new UiNode(UiNodeKind.Button).WithText(label);
+        if (onClick != null) {
+            node.OnClick = onClick;
+        }
+        return node;
+    }
+
+    public static UiNode Input(string value, Action<string>? onInput = null) {
+        var node = new UiNode(UiNodeKind.Input).WithText(value);
+        if (onInput != null) {
+            node.OnInput = onInput;
+        }
+        return node;
+    }
+
+    public static UiNode TextArea(string value, Action<string>? onInput = null) {
+        var node = new UiNode(UiNodeKind.TextArea).WithText(value);
+        if (onInput != null) {
+            node.OnInput = onInput;
+        }
+        return node;
+    }
+}

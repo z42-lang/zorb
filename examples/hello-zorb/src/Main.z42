@@ -1,6 +1,54 @@
 using Std.IO;
 using Zorb.Core;
+using Zorb.UI;
+using Zorb.Render;
+using Zorb.Web;
+
+/// Pure data-driven Counter component: programs only against IBuildContext & ISignal<int>.
+class CounterApp : IComponent {
+    readonly ISignal<int> _count;
+
+    public CounterApp() {
+        _count = new Signal<int>(0);
+    }
+
+    public ISignal<int> Count => _count;
+
+    public UiNode Build(IBuildContext ctx) {
+        var countSignal = _count;
+        int current = ctx.Watch(countSignal);
+        return Ui.Column(
+            Ui.Heading($"zorb {ZorbVersion.Current} [{ctx.ActiveBackendId}]", 1),
+            Ui.Text($"Count: {current}"),
+            Ui.Button("Increment", () => countSignal.Set(countSignal.Value + 1))
+        ).WithStyle(new UiStyle().WithPadding(EdgeInsets.All(16.0)).WithGap(8.0));
+    }
+}
 
 void Main() {
-    Console.WriteLine($"Hello from zorb {ZorbVersion.Current}!");
+    var domBridge = new InMemoryDomBridge();
+    var canvasBridge = new InMemoryCanvas2DBridge();
+    var app = new CounterApp();
+
+    // 1. Dynamically start in Web DOM mode via opaque IUiHost
+    IUiHost host = WebHost.CreateHost(app, RenderConfig.ForMode(RenderMode.Dom), domBridge, canvasBridge);
+    host.Mount();
+    Console.WriteLine($"Active backend: {host.ActiveBackendId} (DOM ops: {domBridge.Operations.Count})");
+
+    // 2. Click button at path "0.2" -> mutates ISignal<int> -> incremental DOM text patch
+    host.DispatchEvent("0.2", UiEvent.Click());
+    Console.WriteLine($"After click -> Count={app.Count.Value} (DOM ops: {domBridge.Operations.Count})");
+
+    // 3. Dynamically switch to Web Graphics (Canvas2D) mode at runtime without losing state
+    host.SwitchBackend(RenderConfig.ForMode(RenderMode.Graphics).WithViewport(800.0, 600.0, 2.0));
+    Console.WriteLine($"Switched backend: {host.ActiveBackendId} (Count={app.Count.Value}, Draw calls: {canvasBridge.DrawCalls.Count})");
+
+    // 4. Render the same live tree via SSR HTML renderer (for official site / static pages)
+    ISsrRenderer ssr = new HtmlSsrRenderBackend();
+    var tree = host.CurrentTree;
+    if (tree != null) {
+        Console.WriteLine($"SSR HTML: {ssr.RenderToString(tree)}");
+    }
+
+    host.Dispose();
 }

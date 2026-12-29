@@ -1,0 +1,96 @@
+namespace Zorb.Core;
+
+/// Read-only observable reactive value. UI components bind to this interface
+/// so application state stays completely decoupled from any rendering backend.
+public interface IReadOnlySignal<T> {
+    /// Current value.
+    T Value { get; }
+
+    /// Subscribes to future value changes.
+    ISubscription Subscribe(Action<T> listener);
+}
+
+/// Mutable reactive state contract.
+public interface ISignal<T> : IReadOnlySignal<T> {
+    /// Replaces the value and notifies listeners if it changed.
+    void Set(T next);
+
+    /// Updates the value using a transformation function.
+    void Update(Func<T, T> updater);
+}
+
+/// Default in-memory reactive signal backed by z42's MulticastAction<T>.
+public sealed class Signal<T> : ISignal<T> {
+    T _value;
+    readonly MulticastAction<T> _changed = new MulticastAction<T>();
+
+    public Signal(T initialValue) {
+        _value = initialValue;
+    }
+
+    public T Value => _value;
+    public int SubscriberCount => _changed.Count();
+
+    public void Set(T next) {
+        if (ValuesEqual(_value, next)) {
+            return;
+        }
+        _value = next;
+        _changed.Invoke(next);
+    }
+
+    public void Update(Func<T, T> updater) {
+        Set(updater(_value));
+    }
+
+    public ISubscription Subscribe(Action<T> listener) {
+        var token = _changed.Subscribe(listener);
+        return new CallbackSubscription(() => token.Dispose());
+    }
+
+    static bool ValuesEqual(T a, T b) {
+        if (a == null && b == null) return true;
+        if (a == null || b == null) return false;
+        return a.Equals(b);
+    }
+}
+
+/// Derived reactive value that recomputes when any registered upstream signal changes.
+public sealed class Computed<T> : IReadOnlySignal<T> {
+    readonly Func<T> _compute;
+    readonly Signal<T> _inner;
+    readonly SubscriptionBag _deps = new SubscriptionBag();
+
+    Computed(Func<T> compute, T initialValue) {
+        _compute = compute;
+        _inner = new Signal<T>(initialValue);
+    }
+
+    /// Creates a Computed<T> by evaluating `compute` once for its initial value.
+    public static Computed<T> Create(Func<T> compute) {
+        return new Computed<T>(compute, compute());
+    }
+
+    public T Value => _inner.Value;
+
+    /// Registers an upstream signal as a dependency.
+    public Computed<T> DependOn<TDep>(IReadOnlySignal<TDep> source) {
+        var self = this;
+        _deps.Add(source.Subscribe((TDep unused) => self.Recompute()));
+        return this;
+    }
+
+    /// Forces recomputation and notifies downstream subscribers if changed.
+    public void Recompute() {
+        _inner.Set(_compute());
+    }
+
+    public ISubscription Subscribe(Action<T> listener) {
+        return _inner.Subscribe(listener);
+    }
+
+    /// Detaches from all upstream dependencies.
+    public void Dispose() {
+        _deps.Unsubscribe();
+    }
+}

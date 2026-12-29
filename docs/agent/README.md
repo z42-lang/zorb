@@ -9,6 +9,7 @@
 | 要动什么 | 目录 README | 关联文档 |
 |---|---|---|
 | 框架核心（core / ui / rpc） | [src/core](../../src/core/README.md) | [internals](../../docs/internals/src/README.md) · [architecture](rules/architecture.md) |
+| 渲染管线（render） | [src/render](../../src/render/README.md) | [rendering-architecture](../../docs/internals/src/rendering-architecture.md) · [architecture](rules/architecture.md) |
 | 服务端（server） | [src/server](../../src/server/README.md) | [internals](../../docs/internals/src/README.md) · [architecture](rules/architecture.md) |
 | 平台适配（web / desktop / mobile） | [src/platforms](../../src/platforms/README.md) | [internals](../../docs/internals/src/README.md) · [architecture](rules/architecture.md) |
 | 开发者 CLI | [src/cli](../../src/cli/README.md) | [reference](../../docs/reference/src/README.md) |

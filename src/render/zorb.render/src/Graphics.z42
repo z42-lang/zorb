@@ -1,0 +1,252 @@
+namespace Zorb.Render;
+
+using Std.Collections;
+using Zorb.Core;
+using Zorb.UI;
+
+/// Discriminator for backend-agnostic 2D drawing commands.
+public enum DrawCommandKind {
+    Clear,
+    FillRect,
+    StrokeRect,
+    DrawText,
+    PushClip,
+    PopClip
+}
+
+/// Low-level, backend-agnostic 2D drawing command emitted by ISceneBuilder.
+public sealed class DrawCommand {
+    public DrawCommandKind Kind { get; }
+    public Rect Bounds { get; }
+    public Color Color { get; }
+    public double StrokeWidth { get; }
+    public double BorderRadius { get; }
+    public string? Text { get; }
+    public double X { get; }
+    public double Y { get; }
+    public double FontSize { get; }
+
+    DrawCommand(
+        DrawCommandKind kind,
+        Rect bounds,
+        Color color,
+        double strokeWidth = 0.0,
+        double borderRadius = 0.0,
+        string? text = null,
+        double x = 0.0,
+        double y = 0.0,
+        double fontSize = 0.0) {
+        Kind = kind;
+        Bounds = bounds;
+        Color = color;
+        StrokeWidth = strokeWidth;
+        BorderRadius = borderRadius;
+        Text = text;
+        X = x;
+        Y = y;
+        FontSize = fontSize;
+    }
+
+    public static DrawCommand Clear(Color color) =>
+        new DrawCommand(DrawCommandKind.Clear, Rect.Zero, color);
+
+    public static DrawCommand FillRect(Rect bounds, Color color, double borderRadius = 0.0) =>
+        new DrawCommand(DrawCommandKind.FillRect, bounds, color, 0.0, borderRadius);
+
+    public static DrawCommand StrokeRect(Rect bounds, Color color, double strokeWidth, double borderRadius = 0.0) =>
+        new DrawCommand(DrawCommandKind.StrokeRect, bounds, color, strokeWidth, borderRadius);
+
+    public static DrawCommand DrawText(string text, double x, double y, double fontSize, Color color) =>
+        new DrawCommand(DrawCommandKind.DrawText, Rect.Zero, color, 0.0, 0.0, text, x, y, fontSize);
+
+    public static DrawCommand PushClip(Rect bounds) =>
+        new DrawCommand(DrawCommandKind.PushClip, bounds, Color.Transparent);
+
+    public static DrawCommand PopClip() =>
+        new DrawCommand(DrawCommandKind.PopClip, Rect.Zero, Color.Transparent);
+}
+
+/// Minimal graphics surface contract implemented by platform backends
+/// (e.g. Web Canvas2D/WebGPU, Desktop Skia/WGPU, Mobile Metal/Vulkan).
+public interface IGraphicsContext {
+    void BeginFrame(double width, double height, double devicePixelRatio);
+    void Execute(DrawCommand command);
+    void EndFrame();
+    void Dispose();
+}
+
+/// Laid-out UiNode paired with its computed screen-space Rect.
+public sealed class LayoutBox {
+    public UiNode Node { get; }
+    public Rect Bounds { get; }
+    public List<LayoutBox> Children { get; }
+
+    public LayoutBox(UiNode node, Rect bounds) {
+        Node = node;
+        Bounds = bounds;
+        Children = new List<LayoutBox>();
+    }
+}
+
+/// Independent layout calculation subcomponent contract.
+public interface ILayoutEngine {
+    LayoutBox Compute(UiNode root, double viewportWidth, double viewportHeight);
+}
+
+/// Independent scene-painting subcomponent contract converting laid-out boxes to DrawCommands.
+public interface ISceneBuilder {
+    List<DrawCommand> Build(LayoutBox root);
+}
+
+/// Baseline flow layout engine (Column / Row) implementing ILayoutEngine.
+public sealed class FlowLayoutEngine : ILayoutEngine {
+    public LayoutBox Compute(UiNode root, double viewportWidth, double viewportHeight) {
+        return LayoutNode(root, 0.0, 0.0, viewportWidth, viewportHeight);
+    }
+
+    static LayoutBox LayoutNode(UiNode node, double x, double y, double availW, double availH) {
+        var style = node.Style;
+        double w = style.Width >= 0.0 ? style.Width : availW;
+        double h = style.Height >= 0.0 ? style.Height : EstimateHeight(node, availH);
+        var box = new LayoutBox(node, new Rect(x, y, w, h));
+
+        double innerX = x + style.Padding.Left;
+        double innerY = y + style.Padding.Top;
+        double innerW = w - style.Padding.Left - style.Padding.Right;
+        double innerH = h - style.Padding.Top - style.Padding.Bottom;
+        if (innerW < 0.0) innerW = 0.0;
+        if (innerH < 0.0) innerH = 0.0;
+
+        double cursorX = innerX;
+        double cursorY = innerY;
+        for (int i = 0; i < node.Children.Count; i++) {
+            var child = node.Children[i];
+            var childBox = LayoutNode(child, cursorX, cursorY, innerW, innerH);
+            box.Children.Add(childBox);
+            if (style.Direction == LayoutDirection.Row) {
+                cursorX = cursorX + childBox.Bounds.Width + style.Gap;
+            } else {
+                cursorY = cursorY + childBox.Bounds.Height + style.Gap;
+            }
+        }
+        return box;
+    }
+
+    static double EstimateHeight(UiNode node, double availH) {
+        if (node.Kind == UiNodeKind.Text
+            || node.Kind == UiNodeKind.Heading
+            || node.Kind == UiNodeKind.Link
+            || node.Kind == UiNodeKind.Button
+            || node.Kind == UiNodeKind.Input) {
+            return node.Style.FontSize * 1.5 + node.Style.Padding.Top + node.Style.Padding.Bottom;
+        }
+        if (node.Kind == UiNodeKind.Code || node.Kind == UiNodeKind.TextArea) {
+            return node.Style.FontSize * 6.0 + node.Style.Padding.Top + node.Style.Padding.Bottom;
+        }
+        return availH;
+    }
+}
+
+/// Default scene painter converting a LayoutBox tree into DrawCommands.
+public sealed class DefaultSceneBuilder : ISceneBuilder {
+    public List<DrawCommand> Build(LayoutBox root) {
+        var commands = new List<DrawCommand>();
+        commands.Add(DrawCommand.Clear(Color.White));
+        EmitBox(root, commands);
+        return commands;
+    }
+
+    static void EmitBox(LayoutBox box, List<DrawCommand> commands) {
+        var node = box.Node;
+        var style = node.Style;
+        if (style.HasBackground) {
+            commands.Add(DrawCommand.FillRect(box.Bounds, style.Background, style.BorderRadius));
+        } else if (node.Kind == UiNodeKind.Button) {
+            commands.Add(DrawCommand.FillRect(box.Bounds, Color.Rgb(235, 238, 245), style.BorderRadius));
+            commands.Add(DrawCommand.StrokeRect(box.Bounds, Color.Rgb(160, 170, 190), 1.0, style.BorderRadius));
+        } else if (node.Kind == UiNodeKind.Code || node.Kind == UiNodeKind.TextArea) {
+            commands.Add(DrawCommand.FillRect(box.Bounds, Color.Rgb(245, 247, 250), style.BorderRadius));
+            commands.Add(DrawCommand.StrokeRect(box.Bounds, Color.Rgb(210, 215, 224), 1.0, style.BorderRadius));
+        }
+
+        var text = node.Text;
+        if (text != null && text.Length > 0) {
+            var fg = style.HasForeground ? style.Foreground : Color.Black;
+            double tx = box.Bounds.X + style.Padding.Left;
+            double ty = box.Bounds.Y + style.Padding.Top + style.FontSize;
+            commands.Add(DrawCommand.DrawText(text, tx, ty, style.FontSize, fg));
+        }
+
+        for (int i = 0; i < box.Children.Count; i++) {
+            EmitBox(box.Children[i], commands);
+        }
+    }
+}
+
+/// Reusable IRenderBackend composing ILayoutEngine + ISceneBuilder + IGraphicsContext.
+/// Completely independent of any concrete layout algorithm, theme, or graphics API.
+public sealed class GraphicsRenderBackend : IRenderBackend {
+    readonly RendererCapabilities _caps;
+    readonly IGraphicsContext _context;
+    readonly ILayoutEngine _layoutEngine;
+    readonly ISceneBuilder _sceneBuilder;
+    readonly Func<bool>? _availabilityProbe;
+    RenderConfig _config;
+    UiNode? _root;
+    public List<DrawCommand> LastFrameCommands { get; private set; }
+
+    public GraphicsRenderBackend(
+        string id,
+        IGraphicsContext context,
+        int priority = 50,
+        ILayoutEngine? layoutEngine = null,
+        ISceneBuilder? sceneBuilder = null,
+        Func<bool>? availabilityProbe = null) {
+        _caps = new RendererCapabilities(id, RenderMode.Graphics, priority, false, true, false);
+        _context = context;
+        _layoutEngine = layoutEngine != null ? layoutEngine : new FlowLayoutEngine();
+        _sceneBuilder = sceneBuilder != null ? sceneBuilder : new DefaultSceneBuilder();
+        _availabilityProbe = availabilityProbe;
+        _config = RenderConfig.ForMode(RenderMode.Graphics);
+        _root = null;
+        LastFrameCommands = new List<DrawCommand>();
+    }
+
+    public RendererCapabilities Capabilities => _caps;
+
+    public bool IsAvailable() {
+        var probe = _availabilityProbe;
+        if (probe == null) return true;
+        return probe();
+    }
+
+    public void Initialize(RenderConfig config) {
+        _config = config;
+    }
+
+    public void Commit(List<UiPatch> patches, UiNode? rootSnapshot) {
+        _root = rootSnapshot;
+    }
+
+    public void Present() {
+        var root = _root;
+        if (root == null) {
+            LastFrameCommands = new List<DrawCommand>();
+            return;
+        }
+        var layout = _layoutEngine.Compute(root, _config.ViewportWidth, _config.ViewportHeight);
+        var cmds = _sceneBuilder.Build(layout);
+        LastFrameCommands = cmds;
+
+        _context.BeginFrame(_config.ViewportWidth, _config.ViewportHeight, _config.DevicePixelRatio);
+        for (int i = 0; i < cmds.Count; i++) {
+            _context.Execute(cmds[i]);
+        }
+        _context.EndFrame();
+    }
+
+    public void Dispose() {
+        _root = null;
+        _context.Dispose();
+    }
+}

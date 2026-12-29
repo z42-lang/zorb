@@ -1,0 +1,144 @@
+namespace Zorb.Render;
+
+using Std.Collections;
+using Zorb.Core;
+using Zorb.UI;
+
+/// Declares identity, rendering mode, capabilities, and selection priority of a backend.
+public sealed class RendererCapabilities {
+    public string Id { get; }
+    public RenderMode Mode { get; }
+    public int Priority { get; }
+    public bool SupportsDom { get; }
+    public bool SupportsGraphics { get; }
+    public bool SupportsSsr { get; }
+
+    public RendererCapabilities(
+        string id,
+        RenderMode mode,
+        int priority = 0,
+        bool supportsDom = false,
+        bool supportsGraphics = false,
+        bool supportsSsr = false) {
+        Id = id;
+        Mode = mode;
+        Priority = priority;
+        SupportsDom = supportsDom;
+        SupportsGraphics = supportsGraphics;
+        SupportsSsr = supportsSsr;
+    }
+}
+
+/// Pluggable rendering backend contract.
+/// DOM backends consume UiPatch directly; Graphics backends transform the tree into DrawCommands;
+/// SSR backends serialize the UiNode tree into HTML.
+public interface IRenderBackend {
+    RendererCapabilities Capabilities { get; }
+    bool IsAvailable();
+    void Initialize(RenderConfig config);
+    void Commit(List<UiPatch> patches, UiNode? rootSnapshot);
+    void Present();
+    void Dispose();
+}
+
+/// Read-only backend resolution contract used by IUiHost.
+public interface IRendererResolver {
+    IRenderBackend Resolve(RenderConfig config);
+}
+
+/// Mutable registry contract for registering and discovering render backends.
+public interface IRendererRegistry : IRendererResolver {
+    IRendererRegistry Register(Func<IRenderBackend> factory);
+    List<string> ListIds();
+}
+
+/// Default registry enabling runtime dynamic selection of render backends from RenderConfig.
+public sealed class RendererRegistry : IRendererRegistry {
+    readonly List<Func<IRenderBackend>> _factories = new List<Func<IRenderBackend>>();
+
+    public IRendererRegistry Register(Func<IRenderBackend> factory) {
+        _factories.Add(factory);
+        return this;
+    }
+
+    public List<string> ListIds() {
+        var ids = new List<string>();
+        for (int i = 0; i < _factories.Count; i++) {
+            var factory = _factories[i];
+            ids.Add(factory().Capabilities.Id);
+        }
+        return ids;
+    }
+
+    public IRenderBackend Resolve(RenderConfig config) {
+        var preferred = config.PreferredBackend;
+        if (preferred != null && preferred.Length > 0) {
+            return ResolveById(preferred);
+        }
+
+        IRenderBackend? best = null;
+        for (int i = 0; i < _factories.Count; i++) {
+            var factory = _factories[i];
+            var candidate = factory();
+            if (!candidate.IsAvailable()) {
+                continue;
+            }
+            if (config.Mode != RenderMode.Auto && candidate.Capabilities.Mode != config.Mode) {
+                continue;
+            }
+            if (best == null || candidate.Capabilities.Priority > best.Capabilities.Priority) {
+                best = candidate;
+            }
+        }
+
+        if (best == null) {
+            throw new Exception($"No available render backend matched mode '{config.Mode}'.");
+        }
+        return best;
+    }
+
+    IRenderBackend ResolveById(string backendId) {
+        for (int i = 0; i < _factories.Count; i++) {
+            var factory = _factories[i];
+            var candidate = factory();
+            if (candidate.Capabilities.Id == backendId) {
+                if (!candidate.IsAvailable()) {
+                    throw new Exception($"Requested render backend '{backendId}' is not available in this environment.");
+                }
+                return candidate;
+            }
+        }
+        throw new Exception($"Unknown render backend '{backendId}'.");
+    }
+}
+
+/// In-memory headless backend for deterministic testing without a browser or GPU.
+public sealed class HeadlessRenderBackend : IRenderBackend {
+    readonly RendererCapabilities _caps;
+    public List<UiPatch> RecordedPatches { get; }
+    public UiNode? CurrentRoot { get; private set; }
+    public int PresentCount { get; private set; }
+    public bool Disposed { get; private set; }
+
+    public HeadlessRenderBackend(string id = "headless", int priority = 10) {
+        _caps = new RendererCapabilities(id, RenderMode.Headless, priority);
+        RecordedPatches = new List<UiPatch>();
+        CurrentRoot = null;
+        PresentCount = 0;
+        Disposed = false;
+    }
+
+    public RendererCapabilities Capabilities => _caps;
+    public bool IsAvailable() => true;
+    public void Initialize(RenderConfig config) { Disposed = false; }
+
+    public void Commit(List<UiPatch> patches, UiNode? rootSnapshot) {
+        for (int i = 0; i < patches.Count; i++) {
+            RecordedPatches.Add(patches[i]);
+        }
+        CurrentRoot = rootSnapshot;
+    }
+
+    public void Present() { PresentCount = PresentCount + 1; }
+    public void Dispose() { Disposed = true; }
+}
