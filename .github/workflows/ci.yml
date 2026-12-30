@@ -24,4 +24,5 @@ jobs:
           "$PWD/.z42-sdk/z42" --version
 
       - name: Run xtask ci (audit-dag -> build -> test -> verify-templates)
-        run: "$Z42_BIN" run scripts/xtask.z42.toml -- ci
+        run: |
+          "$Z42_BIN" run scripts/xtask.z42.toml -- ci
