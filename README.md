@@ -72,11 +72,13 @@ zorb/
 │   │                          #   zorb.app.web    — WebApp & SiteApp (Window + Runtime + HTML/DOM + Graphics)
 │   │                          #   zorb.app.client — ClientApp, DesktopApp & MobileApp (Window + Runtime + Graphics, zero HTML)
 │   ├── testing/               # Optional deterministic testing kit (zorb.testing: TestUiHost, TestServer, UiAssertions)
-│   ├── platforms/             # Native host bridge placeholders (web, desktop, mobile, server)
-│   ├── cli/                   # Developer CLI & .NET-style template engine (zorb.cli, zorb.templates)
+│   ├── platforms/             # Platform host bridges (isolated from managed DAG):
+│   │                          #   web/     — Real BrowserDomBridge, BrowserGraphicsContext(Canvas2D), RAF, Window, History & zorb-web-host.mjs
+│   │                          #   desktop/ / mobile/ / server/ — Native host placeholders
+│   ├── cli/                   # Developer CLI (`new`, `dev`, `doctor`) & .NET-style template engine (zorb.cli, zorb.templates)
 │   ├── tests/                 # Cross-package architecture & integration tests (src/tests/architecture/)
 │   └── benches/               # UI, RPC, and server performance benchmarks
-├── examples/                  # Starter (hello-zorb), homepage (z42-site), and full-stack E2E (fullstack-todo)
+├── examples/                  # hello-zorb, z42-site (homepage), fullstack-todo (RPC E2E), playground (DOM <-> Canvas2D)
 ├── scripts/                   # Repo automation CLI (xtask: build / test / audit-dag / verify-templates / ci)
 ├── docs/                      # learn/ + reference/ + internals/ books & agent/ rules
 ├── .github/workflows/ci.yml   # GitHub Actions CI delegating strictly to xtask

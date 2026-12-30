@@ -1,0 +1,95 @@
+namespace Zorb.Platform.Web;
+
+using Zorb.Render.Graphics;
+
+/// Browser Canvas2D / WebGPU IGraphicsContext streaming draw commands over IWebHostChannel.
+public sealed class BrowserGraphicsContext : IGraphicsContext {
+    readonly IWebHostChannel _channel;
+    readonly GraphicsApiKind _apiKind;
+    bool _disposed;
+
+    public GraphicsApiKind ApiKind => _apiKind;
+    public bool IsDisposed => _disposed;
+
+    public BrowserGraphicsContext(
+        IWebHostChannel? channel = null,
+        GraphicsApiKind apiKind = GraphicsApiKind.Canvas2D) {
+        _channel = channel != null ? channel : new WasmStdoutWebHostChannel();
+        _apiKind = apiKind;
+        _disposed = false;
+    }
+
+    public void BeginFrame(double width, double height, double devicePixelRatio) {
+        if (_disposed) {
+            throw new Exception("Cannot render into a disposed BrowserGraphicsContext.");
+        }
+        _channel.PostCommand(
+            $"{{\"op\":\"gfx.begin\",\"api\":{WebJson.Str($"{_apiKind}")},"
+            + $"\"w\":{width},\"h\":{height},\"dpr\":{devicePixelRatio}}}");
+    }
+
+    public void Execute(DrawCommand command) {
+        if (_disposed) return;
+        var b = command.Bounds;
+        if (command.Kind == DrawCommandKind.Clear) {
+            _channel.PostCommand($"{{\"op\":\"gfx.clear\",\"color\":{WebJson.Str(command.Color.ToCss())}}}");
+            return;
+        }
+        if (command.Kind == DrawCommandKind.FillRect) {
+            _channel.PostCommand(
+                $"{{\"op\":\"gfx.fillRect\",\"x\":{b.X},\"y\":{b.Y},\"w\":{b.Width},\"h\":{b.Height},"
+                + $"\"r\":{command.BorderRadius},\"color\":{WebJson.Str(command.Color.ToCss())}}}");
+            return;
+        }
+        if (command.Kind == DrawCommandKind.StrokeRect) {
+            _channel.PostCommand(
+                $"{{\"op\":\"gfx.strokeRect\",\"x\":{b.X},\"y\":{b.Y},\"w\":{b.Width},\"h\":{b.Height},"
+                + $"\"r\":{command.BorderRadius},\"sw\":{command.StrokeWidth},\"color\":{WebJson.Str(command.Color.ToCss())}}}");
+            return;
+        }
+        if (command.Kind == DrawCommandKind.DrawText) {
+            _channel.PostCommand(
+                $"{{\"op\":\"gfx.drawText\",\"x\":{command.X},\"y\":{command.Y},\"size\":{command.FontSize},"
+                + $"\"color\":{WebJson.Str(command.Color.ToCss())},\"text\":{WebJson.Str(command.Text)}}}");
+            return;
+        }
+        if (command.Kind == DrawCommandKind.PushClip) {
+            _channel.PostCommand($"{{\"op\":\"gfx.pushClip\",\"x\":{b.X},\"y\":{b.Y},\"w\":{b.Width},\"h\":{b.Height}}}");
+            return;
+        }
+        if (command.Kind == DrawCommandKind.PopClip) {
+            _channel.PostCommand("{\"op\":\"gfx.popClip\"}");
+        }
+    }
+
+    public void EndFrame() {
+        if (_disposed) return;
+        _channel.PostCommand("{\"op\":\"gfx.end\"}");
+    }
+
+    public void Dispose() {
+        if (_disposed) return;
+        _disposed = true;
+        _channel.PostCommand("{\"op\":\"gfx.dispose\"}");
+    }
+}
+
+/// Factory allocating a fresh BrowserGraphicsContext on every DOM <-> Graphics hot-switch.
+public sealed class BrowserGraphicsContextFactory : IGraphicsContextFactory {
+    readonly IWebHostChannel _channel;
+    public GraphicsApiKind ApiKind { get; }
+    public int CreatedCount { get; private set; }
+
+    public BrowserGraphicsContextFactory(
+        IWebHostChannel? channel = null,
+        GraphicsApiKind apiKind = GraphicsApiKind.Canvas2D) {
+        _channel = channel != null ? channel : new WasmStdoutWebHostChannel();
+        ApiKind = apiKind;
+        CreatedCount = 0;
+    }
+
+    public IGraphicsContext CreateContext() {
+        CreatedCount = CreatedCount + 1;
+        return new BrowserGraphicsContext(_channel, ApiKind);
+    }
+}

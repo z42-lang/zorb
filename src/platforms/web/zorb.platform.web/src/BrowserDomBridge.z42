@@ -1,0 +1,85 @@
+namespace Zorb.Platform.Web;
+
+using Zorb.UI;
+using Zorb.Render.Html;
+
+/// Browser DOM bridge emitting structured DOM mutation frames over IWebHostChannel.
+public sealed class BrowserDomBridge : IDomBridge {
+    readonly IWebHostChannel _channel;
+
+    public IWebHostChannel Channel => _channel;
+
+    public BrowserDomBridge(IWebHostChannel? channel = null) {
+        _channel = channel != null ? channel : new WasmStdoutWebHostChannel();
+    }
+
+    public void MountElement(string path, string tagName, string? text, UiStyle style) {
+        string dir = style.Direction == LayoutDirection.Row ? "row" : "column";
+        string bg = style.Background.A > 0 ? style.Background.ToCss() : "";
+        string fg = style.Foreground.A > 0 ? style.Foreground.ToCss() : "";
+        _channel.PostCommand(
+            $"{{\"op\":\"dom.mount\",\"path\":{WebJson.Str(path)},\"tag\":{WebJson.Str(tagName)},"
+            + $"\"text\":{WebJson.Str(text)},\"dir\":{WebJson.Str(dir)},\"pad\":{style.Padding.Top},"
+            + $"\"gap\":{style.Gap},\"fontSize\":{style.FontSize},\"radius\":{style.BorderRadius},"
+            + $"\"bg\":{WebJson.Str(bg)},\"fg\":{WebJson.Str(fg)}}}");
+    }
+
+    public void UpdateText(string path, string? text) {
+        _channel.PostCommand(
+            $"{{\"op\":\"dom.text\",\"path\":{WebJson.Str(path)},\"text\":{WebJson.Str(text)}}}");
+    }
+
+    public void UpdateStyle(string path, UiStyle style) {
+        string dir = style.Direction == LayoutDirection.Row ? "row" : "column";
+        string bg = style.Background.A > 0 ? style.Background.ToCss() : "";
+        string fg = style.Foreground.A > 0 ? style.Foreground.ToCss() : "";
+        _channel.PostCommand(
+            $"{{\"op\":\"dom.style\",\"path\":{WebJson.Str(path)},\"dir\":{WebJson.Str(dir)},"
+            + $"\"pad\":{style.Padding.Top},\"gap\":{style.Gap},\"fontSize\":{style.FontSize},"
+            + $"\"radius\":{style.BorderRadius},\"bg\":{WebJson.Str(bg)},\"fg\":{WebJson.Str(fg)}}}");
+    }
+
+    public void SetAttribute(string path, string name, string value) {
+        _channel.PostCommand(
+            $"{{\"op\":\"dom.setAttr\",\"path\":{WebJson.Str(path)},"
+            + $"\"name\":{WebJson.Str(name)},\"value\":{WebJson.Str(value)}}}");
+    }
+
+    public void RemoveAttribute(string path, string name) {
+        _channel.PostCommand(
+            $"{{\"op\":\"dom.removeAttr\",\"path\":{WebJson.Str(path)},\"name\":{WebJson.Str(name)}}}");
+    }
+
+    public void MoveElement(string parentPath, int fromIndex, int toIndex) {
+        _channel.PostCommand(
+            $"{{\"op\":\"dom.move\",\"parentPath\":{WebJson.Str(parentPath)},"
+            + $"\"from\":{fromIndex},\"to\":{toIndex}}}");
+    }
+
+    public void RemoveElement(string path) {
+        _channel.PostCommand($"{{\"op\":\"dom.remove\",\"path\":{WebJson.Str(path)}}}");
+    }
+
+    public void ClearRoot() {
+        _channel.PostCommand("{\"op\":\"dom.clearRoot\"}");
+    }
+}
+
+/// Browser hydration bridge attaching SSR-emitted DOM nodes to live event handlers.
+public sealed class BrowserHydrationBridge : IHydrationBridge {
+    readonly IWebHostChannel _channel;
+
+    public BrowserHydrationBridge(IWebHostChannel? channel = null) {
+        _channel = channel != null ? channel : new WasmStdoutWebHostChannel();
+    }
+
+    public void HydrateRoot(string containerId, UiNode root) {
+        _channel.PostCommand(
+            $"{{\"op\":\"dom.hydrateRoot\",\"containerId\":{WebJson.Str(containerId)},\"children\":{root.Children.Count}}}");
+    }
+
+    public void BindEvent(string path, string eventName) {
+        _channel.PostCommand(
+            $"{{\"op\":\"dom.bindEvent\",\"path\":{WebJson.Str(path)},\"event\":{WebJson.Str(eventName)}}}");
+    }
+}

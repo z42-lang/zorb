@@ -1,0 +1,21 @@
+[project]
+name        = "zorb-playground"
+version     = "0.1.0"
+kind        = "exe"
+description = "Interactive z42 Playground built with zorb supporting runtime DOM <-> Canvas2D hot-switching."
+license     = "MIT"
+
+[dependencies]
+"zorb.core"            = { path = "../../src/core/zorb.core" }
+"zorb.ui"              = { path = "../../src/ui/zorb.ui" }
+"zorb.window"          = { path = "../../src/window/zorb.window" }
+"zorb.render"          = { path = "../../src/render/zorb.render" }
+"zorb.render.html"     = { path = "../../src/render/zorb.render.html" }
+"zorb.render.graphics" = { path = "../../src/render/zorb.render.graphics" }
+"zorb.runtime"         = { path = "../../src/runtime/zorb.runtime" }
+"zorb.app"             = { path = "../../src/app/zorb.app" }
+"zorb.app.web"         = { path = "../../src/app/zorb.app.web" }
+"zorb.platform.web"    = { path = "../../src/platforms/web/zorb.platform.web" }
+
+[lints]
+"style.fnLinesHard" = "error"

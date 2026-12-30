@@ -1,0 +1,106 @@
+namespace ZorbPlayground;
+
+using Std.Collections;
+using Zorb.Core;
+using Zorb.UI;
+
+/// Built-in runnable z42 snippet preset displayed in the Playground.
+public sealed class PlaygroundPreset {
+    public string Title { get; }
+    public string Code { get; }
+    public string ExpectedOutput { get; }
+
+    public PlaygroundPreset(string title, string code, string expectedOutput) {
+        Title = title;
+        Code = code;
+        ExpectedOutput = expectedOutput;
+    }
+}
+
+/// Pure declarative Playground UI component (zero DOM/Canvas/Platform imports).
+public sealed class ZorbPlaygroundComponent : IComponent {
+    readonly List<PlaygroundPreset> _presets;
+    readonly ISignal<int> _selectedIndex;
+    readonly ISignal<string> _output;
+    readonly ISignal<int> _runCount;
+
+    public int RunCount => _runCount.Value;
+    public string OutputText => _output.Value;
+
+    public ZorbPlaygroundComponent() {
+        _presets = BuildPresets();
+        _selectedIndex = new Signal<int>(0);
+        _output = new Signal<string>("Ready — click Run to execute.");
+        _runCount = new Signal<int>(0);
+    }
+
+    public void SelectPreset(int idx) {
+        if (idx >= 0 && idx < _presets.Count) {
+            _selectedIndex.Set(idx);
+            _output.Set($"Loaded preset: {_presets[idx].Title}");
+        }
+    }
+
+    public void ExecuteCurrent() {
+        var preset = _presets[_selectedIndex.Value];
+        int nextRun = _runCount.Value + 1;
+        _runCount.Set(nextRun);
+        _output.Set($"[run #{nextRun}] {preset.ExpectedOutput}");
+    }
+
+    public UiNode Build(IBuildContext ctx) {
+        int idx = ctx.Watch(_selectedIndex);
+        string outText = ctx.Watch(_output);
+        int runs = ctx.Watch(_runCount);
+        var preset = _presets[idx];
+        var self = this;
+
+        var headerStyle = new UiStyle()
+            .WithDirection(LayoutDirection.Row)
+            .WithPadding(EdgeInsets.All(12.0))
+            .WithGap(12.0)
+            .WithBackground(Color.Rgb(15, 23, 42))
+            .WithForeground(Color.Rgb(248, 250, 252))
+            .WithBorderRadius(8.0);
+
+        var cardStyle = new UiStyle()
+            .WithPadding(EdgeInsets.All(14.0))
+            .WithGap(8.0)
+            .WithBackground(Color.Rgb(30, 41, 59))
+            .WithForeground(Color.Rgb(226, 232, 240))
+            .WithBorderRadius(8.0);
+
+        return Ui.Column(
+            Ui.Row(
+                Ui.Heading($"z42 Playground [{ctx.ActiveBackendId}]", 1),
+                Ui.Button("Run Code", () => self.ExecuteCurrent()),
+                Ui.Button("Next Preset", () => self.SelectPreset((idx + 1) % 3))
+            ).WithStyle(headerStyle),
+            Ui.Column(
+                Ui.Heading($"Preset: {preset.Title}", 2),
+                Ui.Paragraph(preset.Code)
+            ).WithStyle(cardStyle),
+            Ui.Column(
+                Ui.Heading($"Console Output (runs: {runs})", 2),
+                Ui.Paragraph(outText)
+            ).WithStyle(cardStyle)
+        ).WithStyle(new UiStyle().WithPadding(EdgeInsets.All(16.0)).WithGap(12.0));
+    }
+
+    static List<PlaygroundPreset> BuildPresets() {
+        var list = new List<PlaygroundPreset>();
+        list.Add(new PlaygroundPreset(
+            "Hello z42",
+            "using Std.IO; void Main() { Console.WriteLine(\"Hello from z42 + zorb!\"); }",
+            "Hello from z42 + zorb!"));
+        list.Add(new PlaygroundPreset(
+            "Reactive Signals",
+            "var count = new Signal<int>(1); var doubled = new Computed<int>(() => count.Value * 2);",
+            "count=1 -> doubled=2 -> count=21 -> doubled=42"));
+        list.Add(new PlaygroundPreset(
+            "Full-Stack RPC",
+            "ITodoService api = new TodoServiceClient(rpcClient); var item = api.Add(\"Ship zorb\");",
+            "POST /rpc/TodoService/Add -> 200 OK {\"id\":\"1\",\"title\":\"Ship zorb\"}"));
+        return list;
+    }
+}

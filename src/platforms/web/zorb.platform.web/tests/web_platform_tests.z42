@@ -1,0 +1,112 @@
+using Std.Harness;
+using Zorb.Core;
+using Zorb.UI;
+using Zorb.Render;
+using Zorb.Render.Graphics;
+using Zorb.App.Web;
+using Zorb.Platform.Web;
+
+sealed class Probe {
+    public string Text { get; set; }
+    public int Count { get; set; }
+    public Probe() { Text = ""; Count = 0; }
+}
+
+sealed class WebPlatformDemoView : IComponent {
+    readonly ISignal<int> _clicks = new Signal<int>(0);
+
+    public UiNode Build(IBuildContext ctx) {
+        int c = ctx.Watch(_clicks);
+        var clicks = _clicks;
+        return Ui.Column(
+            Ui.Heading($"Web Host ({ctx.ActiveBackendId}): {c}", 1),
+            Ui.Button("Bump", () => clicks.Set(clicks.Value + 1))
+        );
+    }
+}
+
+static bool HasFrame(BufferedWebHostChannel channel, string snippet) {
+    for (int i = 0; i < channel.Commands.Count; i++) {
+        if (channel.Commands[i].Contains(snippet)) return true;
+    }
+    return false;
+}
+
+[Test]
+void BrowserDomAndGraphicsBridgesHotSwitchCleanlyWithWebApp() {
+    var channel = new BufferedWebHostChannel();
+    var dom = new BrowserDomBridge(channel);
+    var gfxFactory = new BrowserGraphicsContextFactory(channel, GraphicsApiKind.Canvas2D);
+
+    var app = WebApp.CreateBuilder("web-platform-test")
+        .UseDomBridge(dom)
+        .UseGraphicsContextFactory(gfxFactory)
+        .UseRenderConfig(RenderConfig.ForMode(RenderMode.Dom))
+        .UseRoot(new WebPlatformDemoView())
+        .Build();
+    app.Start();
+
+    Assert.Equal("dom", app.Host.ActiveBackendId);
+    Assert.True(channel.Commands.Count >= 3);
+    Assert.True(HasFrame(channel, "\"op\":\"dom.mount\""));
+
+    app.Host.DispatchEvent("0.1", UiEvent.Click());
+    app.Host.Flush();
+
+    channel.Clear();
+    app.SwitchRenderer(RenderConfig.ForMode(RenderMode.Graphics));
+    Assert.Equal("graphics", app.Host.ActiveBackendId);
+    Assert.Equal(1, gfxFactory.CreatedCount);
+    Assert.True(HasFrame(channel, "\"op\":\"dom.clearRoot\""));
+    Assert.True(HasFrame(channel, "\"op\":\"gfx.begin\""));
+    Assert.True(HasFrame(channel, "\"op\":\"gfx.end\""));
+
+    channel.Clear();
+    app.SwitchRenderer(RenderConfig.ForMode(RenderMode.Dom));
+    Assert.Equal("dom", app.Host.ActiveBackendId);
+    Assert.True(HasFrame(channel, "\"op\":\"gfx.dispose\""));
+    Assert.True(HasFrame(channel, "\"op\":\"dom.mount\""));
+
+    channel.Clear();
+    app.SwitchRenderer(RenderConfig.ForMode(RenderMode.Graphics));
+    Assert.Equal(2, gfxFactory.CreatedCount);
+    Assert.True(HasFrame(channel, "\"op\":\"gfx.begin\""));
+
+    app.Stop();
+    app.Dispose();
+}
+
+[Test]
+void BrowserFrameSchedulerHistoryHydrationWindowAndInteropEmitExpectedFrames() {
+    var channel = new BufferedWebHostChannel();
+    var raf = new BrowserFrameScheduler(channel);
+    var probe = new Probe();
+    int h = raf.RequestFrame(ts => { probe.Count = probe.Count + 1; });
+    Assert.Equal(1, raf.PendingCount);
+    Assert.True(raf.Tick(h, 16.6));
+    Assert.Equal(1, probe.Count);
+    Assert.Equal(0, raf.PendingCount);
+
+    var history = new BrowserHistoryBridge(channel, "/");
+    history.OnPopState(p => { probe.Text = p; });
+    history.PushState("/playground");
+    Assert.Equal("/playground", history.CurrentPath);
+    history.NotifyPopState("/docs");
+    Assert.Equal("/docs", probe.Text);
+
+    var hydration = new BrowserHydrationBridge(channel);
+    hydration.HydrateRoot("app", Ui.Column(Ui.Heading("Hi", 1)));
+    hydration.BindEvent("0.0", "click");
+
+    var win = new BrowserWindow(channel, "zorb", 1024.0, 768.0, 2.0);
+    win.SetTitle("zorb Playground");
+    Assert.Equal("zorb Playground", win.Title);
+    win.Resize(1440.0, 900.0);
+    Assert.Equal(1440.0, win.Width);
+
+    var interop = new BrowserWasmInteropBridge(channel);
+    interop.OnHostMessage("eval", msg => { probe.Text = msg; });
+    interop.PostHostMessage("ready", "ok");
+    Assert.Equal(1, interop.DeliverFromHost("eval", "42"));
+    Assert.Equal("42", probe.Text);
+}

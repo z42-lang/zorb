@@ -1,7 +1,12 @@
-# `src/platforms/web/` — Web / WASM 原生桥接（占位）
+# `src/platforms/web/` — Real Browser & `@z42/wasm` Host Bridge
 
-后续将在此目录实现浏览器端 JS / TypeScript / WASM 宿主桥接，对接：
+Physically isolated from the managed workspace DAG (`z42.workspace.toml`). Connects zorb's platform-agnostic interfaces to live browser DOM, HTML5 Canvas2D/WebGPU, `requestAnimationFrame`, `window.history`, and `@z42/wasm`.
 
-- `Zorb.Render.Html.IDomBridge`（浏览器 DOM 挂载、增量更新与事件监听）
-- `Zorb.Render.Graphics.IGraphicsContext`（浏览器 Canvas2D / WebGPU 后端 API 实现）
-- `@z42/wasm` 宿主加载器与水合入口
+## Contents
+
+- **`zorb.platform.web/` (`Zorb.Platform.Web`)** — Managed z42 bridge implementations emitting structured JSON host commands (`@@ZORB:{...}` over `IWebHostChannel`):
+  - `BrowserDomBridge : IDomBridge` & `BrowserHydrationBridge : IHydrationBridge`
+  - `BrowserGraphicsContext : IGraphicsContext` & `BrowserGraphicsContextFactory : IGraphicsContextFactory` (Canvas2D / WebGPU)
+  - `BrowserFrameScheduler : IFrameScheduler` (`requestAnimationFrame`)
+  - `BrowserWindow : IWindow`, `BrowserHistoryBridge : IBrowserHistoryBridge`, `BrowserWasmInteropBridge : IWasmInteropBridge`
+- **`host/zorb-web-host.mjs`** — Zero-dependency browser ES module executing `@@ZORB:` frames onto live DOM elements and HTML5 `<canvas>` 2D surfaces, and wiring `@z42/wasm` (`Z42VM({ stdoutHandler })`) plus live click/input/resize callbacks.

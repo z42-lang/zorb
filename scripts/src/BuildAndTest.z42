@@ -38,7 +38,8 @@ public static class BuildAndTest {
             "src/app/zorb.app.client",
             "src/testing/zorb.testing",
             "src/cli/zorb.templates",
-            "src/tests/architecture"
+            "src/tests/architecture",
+            "src/platforms/web/zorb.platform.web"
         };
         for (int i = 0; i < testDirs.Length; i++) {
             int rc = RunSingleTestDir(root, z42Bin, testDirs[i]);
@@ -67,7 +68,8 @@ public static class BuildAndTest {
             "examples/hello-zorb",
             "examples/z42-site",
             "examples/fullstack-todo/server",
-            "examples/fullstack-todo/client"
+            "examples/fullstack-todo/client",
+            "examples/playground"
         };
         for (int i = 0; i < examples.Length; i++) {
             string rel = examples[i];

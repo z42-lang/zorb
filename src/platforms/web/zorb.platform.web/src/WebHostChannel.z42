@@ -1,0 +1,50 @@
+namespace Zorb.Platform.Web;
+
+using Std.Collections;
+using Std.IO;
+
+/// Low-level wire channel forwarding structured JSON commands to the browser host (e.g. @z42/wasm stdoutHandler).
+public interface IWebHostChannel {
+    void PostCommand(string json);
+}
+
+/// Production WASM host channel framing commands with "@@ZORB:" on stdout for zorb-web-host.mjs.
+public sealed class WasmStdoutWebHostChannel : IWebHostChannel {
+    public const string FramePrefix = "@@ZORB:";
+
+    public void PostCommand(string json) {
+        Console.WriteLine(FramePrefix + json);
+    }
+}
+
+/// Deterministic in-memory host channel capturing JSON command frames for tests and offline previews.
+public sealed class BufferedWebHostChannel : IWebHostChannel {
+    public List<string> Commands { get; }
+
+    public BufferedWebHostChannel() {
+        Commands = new List<string>();
+    }
+
+    public void PostCommand(string json) {
+        Commands.Add(json);
+    }
+
+    public void Clear() {
+        Commands.Clear();
+    }
+}
+
+/// Minimal deterministic JSON string escaping helper for browser host frames.
+public static class WebJson {
+    public static string Escape(string? raw) {
+        if (raw == null) return "";
+        return raw
+            .Replace("\\", "\\\\")
+            .Replace("\"", "\\\"")
+            .Replace("\n", "\\n")
+            .Replace("\r", "\\r")
+            .Replace("\t", "\\t");
+    }
+
+    public static string Str(string? raw) => $"\"{Escape(raw)}\"";
+}

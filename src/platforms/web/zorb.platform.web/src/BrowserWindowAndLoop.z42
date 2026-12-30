@@ -1,0 +1,168 @@
+namespace Zorb.Platform.Web;
+
+using Std.Collections;
+using Zorb.Core;
+using Zorb.Window;
+using Zorb.Render;
+using Zorb.App.Web;
+
+/// Browser requestAnimationFrame scheduler bridged over IWebHostChannel.
+public sealed class BrowserFrameScheduler : IFrameScheduler {
+    readonly IWebHostChannel _channel;
+    readonly Dictionary<int, Action<double>> _pending = new Dictionary<int, Action<double>>();
+    int _nextHandle;
+
+    public int PendingCount => _pending.Count;
+
+    public BrowserFrameScheduler(IWebHostChannel? channel = null) {
+        _channel = channel != null ? channel : new WasmStdoutWebHostChannel();
+        _nextHandle = 1;
+    }
+
+    public int RequestFrame(Action<double> onFrame) {
+        int handle = _nextHandle;
+        _nextHandle = _nextHandle + 1;
+        _pending[handle] = onFrame;
+        _channel.PostCommand($"{{\"op\":\"raf.request\",\"handle\":{handle}}}");
+        return handle;
+    }
+
+    public void CancelFrame(int handle) {
+        if (_pending.ContainsKey(handle)) {
+            _pending.Remove(handle);
+            _channel.PostCommand($"{{\"op\":\"raf.cancel\",\"handle\":{handle}}}");
+        }
+    }
+
+    /// Invoked by the JS host when requestAnimationFrame fires.
+    public bool Tick(int handle, double timestampMs) {
+        if (!_pending.ContainsKey(handle)) return false;
+        var cb = _pending[handle];
+        _pending.Remove(handle);
+        cb(timestampMs);
+        return true;
+    }
+}
+
+/// Browser window.history SPA navigation bridge over IWebHostChannel.
+public sealed class BrowserHistoryBridge : IBrowserHistoryBridge {
+    readonly IWebHostChannel _channel;
+    readonly MulticastAction<string> _popListeners = new MulticastAction<string>();
+    string _currentPath;
+
+    public string CurrentPath => _currentPath;
+
+    public BrowserHistoryBridge(IWebHostChannel? channel = null, string initialPath = "/") {
+        _channel = channel != null ? channel : new WasmStdoutWebHostChannel();
+        _currentPath = initialPath;
+    }
+
+    public void PushState(string path) {
+        _currentPath = path;
+        _channel.PostCommand($"{{\"op\":\"history.push\",\"path\":{WebJson.Str(path)}}}");
+    }
+
+    public void ReplaceState(string path) {
+        _currentPath = path;
+        _channel.PostCommand($"{{\"op\":\"history.replace\",\"path\":{WebJson.Str(path)}}}");
+    }
+
+    public ISubscription OnPopState(Action<string> listener) {
+        var token = _popListeners.Subscribe(listener);
+        return new CallbackSubscription(() => token.Dispose());
+    }
+
+    /// Invoked by the JS host on window.onpopstate.
+    public void NotifyPopState(string path) {
+        _currentPath = path;
+        _popListeners.Invoke(path);
+    }
+}
+
+/// Browser <-> WASM message bridge over IWebHostChannel and IEventBus.
+public sealed class BrowserWasmInteropBridge : IWasmInteropBridge {
+    readonly IWebHostChannel _channel;
+    readonly IEventBus _bus = new InMemoryEventBus();
+
+    public BrowserWasmInteropBridge(IWebHostChannel? channel = null) {
+        _channel = channel != null ? channel : new WasmStdoutWebHostChannel();
+    }
+
+    public void PostHostMessage(string channel, string payload) {
+        _channel.PostCommand(
+            $"{{\"op\":\"interop.post\",\"channel\":{WebJson.Str(channel)},\"payload\":{WebJson.Str(payload)}}}");
+    }
+
+    public ISubscription OnHostMessage(string channel, Action<string> handler) =>
+        _bus.Subscribe(channel, handler);
+
+    public int DeliverFromHost(string channel, string payload) =>
+        _bus.Publish(channel, payload);
+}
+
+/// Browser viewport IWindow syncing title/resize/redraw with the host tab.
+public sealed class BrowserWindow : IWindow {
+    readonly IWebHostChannel _channel;
+    readonly MulticastAction<WindowMessage> _handlers = new MulticastAction<WindowMessage>();
+
+    public string Id { get; }
+    public string Title { get; private set; }
+    public double Width { get; private set; }
+    public double Height { get; private set; }
+    public double ScaleFactor { get; private set; }
+    public WindowState State { get; private set; }
+    public bool IsFocused { get; private set; }
+    public SafeAreaInsets SafeArea { get; }
+
+    public BrowserWindow(
+        IWebHostChannel? channel = null,
+        string title = "zorb Web App",
+        double width = 1280.0,
+        double height = 720.0,
+        double scaleFactor = 1.0) {
+        _channel = channel != null ? channel : new WasmStdoutWebHostChannel();
+        Id = "browser-tab-0";
+        Title = title;
+        Width = width;
+        Height = height;
+        ScaleFactor = scaleFactor;
+        State = WindowState.Normal;
+        IsFocused = true;
+        SafeArea = SafeAreaInsets.Zero;
+    }
+
+    public void SetTitle(string title) {
+        Title = title;
+        _channel.PostCommand($"{{\"op\":\"window.title\",\"title\":{WebJson.Str(title)}}}");
+    }
+
+    public void Resize(double width, double height) {
+        Width = width;
+        Height = height;
+        _handlers.Invoke(WindowMessage.Resized(Id, width, height, ScaleFactor));
+    }
+
+    public void SetState(WindowState state) {
+        State = state;
+    }
+
+    public void Focus() {
+        IsFocused = true;
+        _handlers.Invoke(WindowMessage.Simple(Id, WindowMessageKind.Focused));
+    }
+
+    public void RequestRedraw() {
+        _channel.PostCommand("{\"op\":\"window.redraw\"}");
+    }
+
+    public void Close() {
+        State = WindowState.Closed;
+        IsFocused = false;
+        _handlers.Invoke(WindowMessage.Simple(Id, WindowMessageKind.Destroyed));
+    }
+
+    public ISubscription OnMessage(Action<WindowMessage> handler) {
+        var token = _handlers.Subscribe(handler);
+        return new CallbackSubscription(() => token.Dispose());
+    }
+}

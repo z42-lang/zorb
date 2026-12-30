@@ -1,0 +1,20 @@
+[project]
+name        = "zorb.platform.web"
+version     = "0.1.0"
+kind        = "lib"
+description = "Real browser & @z42/wasm host bridge implementations for zorb (DOM, Canvas2D, RAF, Window, History, Hydration)."
+license     = "MIT"
+
+[dependencies]
+"zorb.core"            = { path = "../../../core/zorb.core" }
+"zorb.ui"              = { path = "../../../ui/zorb.ui" }
+"zorb.window"          = { path = "../../../window/zorb.window" }
+"zorb.render"          = { path = "../../../render/zorb.render" }
+"zorb.render.html"     = { path = "../../../render/zorb.render.html" }
+"zorb.render.graphics" = { path = "../../../render/zorb.render.graphics" }
+"zorb.runtime"         = { path = "../../../runtime/zorb.runtime" }
+"zorb.app"             = { path = "../../../app/zorb.app" }
+"zorb.app.web"         = { path = "../../../app/zorb.app.web" }
+
+[lints]
+"style.fnLinesHard" = "error"

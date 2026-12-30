@@ -1,0 +1,86 @@
+namespace ZorbPlayground;
+
+using Std.Collections;
+using Std.IO;
+using Std.Text;
+using Zorb.UI;
+using Zorb.Render;
+using Zorb.Render.Graphics;
+using Zorb.App.Web;
+using Zorb.Platform.Web;
+
+void Main() {
+    var domChannel = new BufferedWebHostChannel();
+    var gfxChannel = new BufferedWebHostChannel();
+    var domBridge = new BrowserDomBridge(domChannel);
+    var gfxFactory = new BrowserGraphicsContextFactory(gfxChannel, GraphicsApiKind.Canvas2D);
+
+    var root = new ZorbPlaygroundComponent();
+    var app = WebApp.CreateBuilder("zorb-playground")
+        .UseDomBridge(domBridge)
+        .UseGraphicsContextFactory(gfxFactory)
+        .UseRenderConfig(RenderConfig.ForMode(RenderMode.Dom))
+        .UseRoot(root)
+        .Build();
+
+    app.Start();
+    // Simulate interactive user session on DOM backend:
+    app.Host.DispatchEvent("0.0.1", UiEvent.Click());
+    app.Host.Flush();
+    int domFrames = domChannel.Commands.Count;
+
+    // Hot-switch live from DOM -> Canvas2D while preserving all Signal state!
+    app.SwitchRenderer(RenderConfig.ForMode(RenderMode.Graphics));
+    int gfxFrames = gfxChannel.Commands.Count;
+
+    ExportBrowserPreview("artifacts/playground-dist", domChannel.Commands, gfxChannel.Commands);
+    Console.WriteLine(
+        $"zorb-playground: runs={root.RunCount}, output=\"{root.OutputText}\", "
+        + $"domFrames={domFrames}, canvas2dFrames={gfxFrames}, preview=artifacts/playground-dist/index.html");
+
+    app.Stop();
+    app.Dispose();
+}
+
+static void ExportBrowserPreview(string outDir, List<string> domCommands, List<string> gfxCommands) {
+    Directory.Create(outDir);
+    string hostJs = File.ReadAllText("../../src/platforms/web/host/zorb-web-host.mjs");
+    File.WriteAllText(Path.Join(outDir, "zorb-web-host.mjs"), hostJs);
+
+    string domArray = JoinJsonArray(domCommands);
+    string gfxArray = JoinJsonArray(gfxCommands);
+    string html = BuildPreviewHtml(domArray, gfxArray);
+    File.WriteAllText(Path.Join(outDir, "index.html"), html);
+}
+
+static string JoinJsonArray(List<string> items) {
+    var sb = new StringBuilder();
+    sb.Append("[");
+    for (int i = 0; i < items.Count; i++) {
+        if (i > 0) sb.Append(",");
+        sb.Append(items[i]);
+    }
+    sb.Append("]");
+    return sb.ToString();
+}
+
+static string BuildPreviewHtml(string domArray, string gfxArray) {
+    return "<!doctype html>\n<html lang=\"en\">\n<head>\n"
+        + "<meta charset=\"utf-8\"/><title>z42 Playground — zorb (DOM &lt;-&gt; Canvas2D)</title>\n"
+        + "<style>body{margin:0;font-family:system-ui,sans-serif;background:#020617;color:#f8fafc;padding:20px}"
+        + ".bar{display:flex;gap:12px;margin-bottom:16px}button{padding:8px 14px;border-radius:6px;border:1px solid #334155;"
+        + "background:#1e293b;color:#f8fafc;cursor:pointer}#stage-dom,#stage-gfx{border:1px solid #334155;border-radius:10px;padding:12px}"
+        + ".hidden{display:none}</style>\n</head>\n<body>\n"
+        + "<div class=\"bar\"><button id=\"btn-dom\">DOM Renderer</button><button id=\"btn-gfx\">Canvas2D Renderer</button></div>\n"
+        + "<div id=\"stage-dom\"></div>\n<div id=\"stage-gfx\" class=\"hidden\"><canvas id=\"zorb-canvas\" width=\"800\" height=\"500\"></canvas></div>\n"
+        + "<script type=\"module\">\nimport { ZorbWebHost } from './zorb-web-host.mjs';\n"
+        + $"const domFrames = {domArray};\nconst gfxFrames = {gfxArray};\n"
+        + "const domRoot = document.getElementById('stage-dom');\n"
+        + "const gfxWrap = document.getElementById('stage-gfx');\n"
+        + "const canvas = document.getElementById('zorb-canvas');\n"
+        + "const host = new ZorbWebHost({ domRoot, canvas });\n"
+        + "host.applyCommands(domFrames);\n"
+        + "document.getElementById('btn-dom').onclick = () => { gfxWrap.classList.add('hidden'); domRoot.classList.remove('hidden'); host.applyCommands(domFrames); };\n"
+        + "document.getElementById('btn-gfx').onclick = () => { domRoot.classList.add('hidden'); gfxWrap.classList.remove('hidden'); host.applyCommands(gfxFrames); };\n"
+        + "</script>\n</body>\n</html>\n";
+}
